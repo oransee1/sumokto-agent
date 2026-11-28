@@ -223,6 +223,57 @@
             scrollbar-width: none !important;
             overflow-x: hidden !important;
         }
+
+        /* 단지별 호갱노노 스타일 실거래가 배지 (CustomOverlay) */
+        .complex-badge {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 78px;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            user-select: none;
+        }
+        .complex-badge:hover {
+            transform: translateY(-3px) scale(1.04);
+            box-shadow: 0 10px 22px rgba(249, 115, 22, 0.35);
+            z-index: 999;
+        }
+        .complex-badge-top {
+            width: 100%;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            padding: 5px 8px 4px;
+            text-align: center;
+        }
+        .complex-badge-name {
+            font-size: 10px;
+            font-weight: 600;
+            opacity: 0.9;
+            white-space: nowrap;
+        }
+        .complex-badge-price {
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: -0.3px;
+            line-height: 1.2;
+        }
+        .complex-badge-bottom {
+            width: 100%;
+            background: #18181b;
+            color: #fb923c;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            text-align: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
     </style>
 </head>
 <body class="bg-dark-bg text-white h-screen flex flex-col select-none">
@@ -1127,23 +1178,32 @@
             }, 250);
         }
 
-        // 줌 레벨에 따라 개별 오버레이 표시 여부 조정 (레벨 5 이상에서는 클러스터러만 강조)
+        // 줌 레벨에 따라 개별 오버레이 표시 여부 조정 (레벨 4 이상: 단지 배지 / 레벨 3 이하: 개별 매물 핀)
         function adjustOverlayVisibilityByZoom() {
             if (!map) return;
-            // [방어 로직]: 분양 정보 보기 모드일 때는 매물 가격 마커가 다시 나타나지 않도록 철저히 차단
+            // [방어 로직]: 분양 정보 보기 모드일 때는 매물 가격 마커 및 단지 배지가 나타나지 않도록 철저히 차단
             if (currentViewMode === 'SUBSCRIPTION') {
                 propertyOverlays.forEach(item => {
                     if (item.overlay) item.overlay.setVisible(false);
                 });
+                if (Array.isArray(complexOverlays)) {
+                    complexOverlays.forEach(ov => ov.setMap(null));
+                }
                 return;
             }
             const level = map.getLevel();
-            const showOverlays = level <= 4;
+            const showOverlays = level <= 3;
             propertyOverlays.forEach(item => {
                 if (item.overlay) {
                     item.overlay.setVisible(showOverlays);
                 }
             });
+
+            // 줌 레벨에 따른 단지 배지 가시성 동기화 (레벨 4 이상: 단지 배지 표시, 레벨 3 이하: 숨김)
+            const showComplex = level >= 4;
+            if (Array.isArray(complexOverlays)) {
+                complexOverlays.forEach(ov => ov.setMap(showComplex ? map : null));
+            }
         }
 
         // 2. 매물 데이터 로드 및 좌표 보정 (등록된 실제 매물만 로드)
@@ -1348,6 +1408,7 @@
         function resolveAllCoordinates(list) {
             if (!list || list.length === 0) {
                 applyFilters();
+                initComplexBadges(map, allProperties, handleComplexBadgeClick);
                 return;
             }
 
@@ -1356,6 +1417,7 @@
                 pendingCount--;
                 if (pendingCount <= 0) {
                     applyFilters();
+                    initComplexBadges(map, allProperties, handleComplexBadgeClick);
                 }
             };
 
@@ -1367,6 +1429,135 @@
 
             // 캐시 또는 동기 좌표 매핑된 매물로 즉시 1차 렌더링
             applyFilters();
+            initComplexBadges(map, allProperties, handleComplexBadgeClick);
+        }
+
+        // ===================================================
+        // 카카오맵 단지별 실거래가 & 자체 매물 건수 배지 연동 (호갱노노 스타일)
+        // ===================================================
+        // 도안동 핵심 단지 마스터 (좌표 및 매칭 키워드)
+        const DOAN_COMPLEXES = [
+            {
+                id: 'sumokto',
+                displayName: '도안수목토',
+                lat: 36.3106,
+                lng: 127.3438,
+                apiKeywords: ['도안수목토', '수목토'],
+                listingKeywords: ['수목토'],
+            },
+            {
+                id: 'ipark',
+                displayName: '도안아이파크',
+                lat: 36.3168,
+                lng: 127.3446,
+                apiKeywords: ['도안아이파크', '아이파크'],
+                listingKeywords: ['아이파크'],
+            },
+            {
+                id: 'lakefore',
+                displayName: '트리풀시티 레이크포레',
+                lat: 36.3185,
+                lng: 127.3502,
+                apiKeywords: ['레이크포레', '트리풀시티'],
+                listingKeywords: ['레이크포레', '트리풀시티'],
+            },
+            {
+                id: 'richeville',
+                displayName: '도안리슈빌',
+                lat: 36.3065,
+                lng: 127.3452,
+                apiKeywords: ['리슈빌'],
+                listingKeywords: ['리슈빌'],
+            },
+        ];
+
+        let complexOverlays = [];
+
+        // API 응답에서 단지 키워드로 실거래가 객체 찾기
+        function findTradeData(apiComplexes, keywords) {
+            if (!apiComplexes) return null;
+            for (const [aptNm, info] of Object.entries(apiComplexes)) {
+                if (keywords.some((kw) => aptNm.includes(kw))) {
+                    return info;
+                }
+            }
+            return null;
+        }
+
+        // 사이트 자체 매물 배열에서 해당 단지 매물 수 카운트
+        function countOwnListings(allListings, keywords) {
+            if (!Array.isArray(allListings)) return 0;
+            return allListings.filter((item) => {
+                const text = `${item.title || ''} ${item.complex || ''} ${item.location || ''} ${item.address || ''}`;
+                return keywords.some((kw) => text.includes(kw));
+            }).length;
+        }
+
+        // 단지 배지 클릭 시 해당 단지로 이동 및 검색창 필터링
+        function handleComplexBadgeClick(complexName) {
+            const searchInput = document.getElementById('mapSearchInput');
+            if (searchInput) {
+                searchInput.value = complexName;
+                applyFilters();
+            }
+        }
+
+        // 단지별 CustomOverlay 렌더링
+        async function initComplexBadges(mapInstance, allListings, onComplexClick) {
+            if (!mapInstance) return;
+            let apiComplexes = {};
+            try {
+                const res = await fetch('/.netlify/functions/apt-trade?lawdCd=30170&v=20261129_1');
+                if (res.ok) {
+                    const json = await res.json();
+                    apiComplexes = json.complexes || {};
+                }
+            } catch (e) {
+                console.warn('실거래가 API 로드 실패 (매물 건수만 표시):', e);
+            }
+
+            // 기존 오버레이 제거
+            complexOverlays.forEach((ov) => ov.setMap(null));
+            complexOverlays = [];
+
+            DOAN_COMPLEXES.forEach((c) => {
+                const trade = findTradeData(apiComplexes, c.apiKeywords);
+                const listingCount = countOwnListings(allListings, c.listingKeywords);
+                const priceText = trade ? trade.latestPriceText : '시세조회중';
+                const subInfo = trade ? `실거래 ${trade.latestArea}㎡` : c.displayName;
+
+                const el = document.createElement('div');
+                el.className = 'complex-badge';
+                el.innerHTML = `
+                    <div class="complex-badge-top">
+                        <div class="complex-badge-name">${c.displayName}</div>
+                        <div class="complex-badge-price">${priceText}</div>
+                    </div>
+                    <div class="complex-badge-bottom">매물 ${listingCount}건</div>
+                `;
+                el.title = `${c.displayName} | ${subInfo} (${trade ? trade.latestDate : '최근 거래 없음'})`;
+
+                el.addEventListener('click', () => {
+                    mapInstance.setLevel(3, { animate: true });
+                    mapInstance.panTo(new kakao.maps.LatLng(c.lat, c.lng));
+                    if (typeof onComplexClick === 'function') {
+                        onComplexClick(c.displayName);
+                    }
+                });
+
+                const overlay = new kakao.maps.CustomOverlay({
+                    position: new kakao.maps.LatLng(c.lat, c.lng),
+                    content: el,
+                    yAnchor: 1,
+                    zIndex: 50,
+                });
+
+                overlay.setMap(mapInstance);
+                complexOverlays.push(overlay);
+            });
+
+            // 줌 레벨에 따라 단지 배지 및 개별 매물 핀 가시성 즉시 동기화
+            adjustOverlayVisibilityByZoom();
         }
 
         // 3. 필터 적용 및 지도 동기화
