@@ -96,12 +96,20 @@ body {
   -webkit-backdrop-filter: blur(16px);
 }
 
-/* Modal Animations */
+/* Modal Animations & Scroll Lock */
+html.overflow-hidden,
+body.overflow-hidden {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
 .modal-overlay {
   transition: opacity 0.25s ease-out;
+  overscroll-behavior: contain;
 }
 .modal-content {
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  overscroll-behavior: contain;
 }
 .modal-hidden {
   opacity: 0;

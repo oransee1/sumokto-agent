@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v55 - 모바일 분양 썸네일과 문구 내용 높이 1:1 완벽 일치 및 배지 1줄 최적화)
-const CACHE_NAME = 'sumokto-chebol-v55';
+// 도안수목토 재벌부동산 PWA Service Worker (v56 - 모달 창 밖 휠 시 뒤쪽 웹페이지 스크롤 완전 차단)
+const CACHE_NAME = 'sumokto-chebol-v56';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

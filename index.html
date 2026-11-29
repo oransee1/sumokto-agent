@@ -128,7 +128,7 @@
     </script>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20261116_FINAL">
+    <link rel="stylesheet" href="css/style.css?v=20261130_V6_SCROLL_LOCK">
     <style>
         /* 모니터 및 노트북 환경 가로 짤림 방지 및 유동형 자동 맞춤 */
         html, body {
@@ -1148,13 +1148,13 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261130_V5_FINAL"></script>
+    <script src="js/app.js?v=20261130_V6_SCROLL_LOCK"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261130_V5_FINAL')
+                navigator.serviceWorker.register('/sw.js?v=20261130_V6_SCROLL_LOCK')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

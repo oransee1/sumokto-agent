@@ -1361,6 +1361,40 @@ const UI = {
       });
     });
 
+    // 모달 창 밖(오버레이 배경 영역)에서 마우스 휠 굴릴 때 뒤쪽 웹페이지 스크롤 완전 차단
+    // 모달 컨텐츠(.modal-content) 내부에서는 정상 스크롤 허용 및 끝단 체이닝 방지
+    document.querySelectorAll('.modal-overlay').forEach(modal => {
+      modal.addEventListener('wheel', (e) => {
+        if (modal.classList.contains('modal-hidden') || modal.style.display === 'none') {
+          return;
+        }
+        const insideContent = e.target.closest('.modal-content');
+        if (!insideContent) {
+          // 모달 박스 바깥(어두운 배경/오버레이)에서 휠을 굴릴 때 뒤쪽 웹페이지 스크롤 원천 차단
+          e.preventDefault();
+          e.stopPropagation();
+        } else {
+          // 모달 컨텐츠 내부에서 휠을 굴릴 때 맨 위/아래 끝단에서 뒷배경으로 스크롤이 넘어가는 체이닝 차단
+          const atTop = insideContent.scrollTop <= 0 && e.deltaY < 0;
+          const atBottom = (insideContent.scrollTop + insideContent.clientHeight >= insideContent.scrollHeight - 1) && e.deltaY > 0;
+          if (atTop || atBottom) {
+            e.preventDefault();
+          }
+        }
+      }, { passive: false });
+    });
+
+    // 열려있는 모달이 있을 때 모달 컨텐츠 외부 휠 스크롤 전역 차단 (보조 안전망)
+    window.addEventListener('wheel', (e) => {
+      const activeModal = document.querySelector('.modal-overlay:not(.modal-hidden)');
+      if (activeModal && activeModal.style.display !== 'none') {
+        const insideContent = e.target.closest('.modal-content');
+        if (!insideContent) {
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
+
     // ESC 키 입력 시 열려있는 모달 즉시 닫기
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -1596,6 +1630,7 @@ const UI = {
       modal.classList.remove('modal-hidden');
       modal.style.display = 'flex';
       document.body.classList.add('overflow-hidden');
+      document.documentElement.classList.add('overflow-hidden');
     }
 
     // [보호 5]: 비동기 이벤트 루프 종료 후에도 모달 상태 재확인 후 락 해제
@@ -2858,6 +2893,7 @@ const UI = {
       modal.classList.remove('modal-hidden');
       modal.style.display = 'flex';
       document.body.classList.add('overflow-hidden');
+      document.documentElement.classList.add('overflow-hidden');
     }
   },
 
@@ -2870,7 +2906,13 @@ const UI = {
     if (modal) {
       modal.classList.add('modal-hidden');
       modal.style.display = 'none';
-      document.body.classList.remove('overflow-hidden');
+
+      // 열려 있는 다른 모달이 더 이상 없을 때만 전체 스크롤 락 해제
+      const anyOpen = document.querySelectorAll('.modal-overlay:not(.modal-hidden)');
+      if (anyOpen.length === 0) {
+        document.body.classList.remove('overflow-hidden');
+        document.documentElement.classList.remove('overflow-hidden');
+      }
     }
   },
 
