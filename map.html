@@ -1574,13 +1574,18 @@
             if (!mapInstance) return;
             let apiComplexes = {};
             try {
-                const res = await fetch('/.netlify/functions/apt-trade?v=20261129_2');
+                const res = await fetch(`/.netlify/functions/apt-trade?_t=${Date.now()}`);
                 if (res.ok) {
                     const json = await res.json();
                     apiComplexes = json.complexes || {};
+                    if (json.lawdCds && Array.isArray(json.lawdCds)) {
+                        json.lawdCds.forEach(cd => setCachedTrade(cd, apiComplexes, json.diagnosis));
+                    }
+                    const complexKeys = Object.keys(apiComplexes);
+                    console.log(`[AptTrade] 도안 핵심단지 초기 로드: ${complexKeys.length}단지 (실거래 ${json.totalDeals || 0}건) / 출처: ${json.source || 'UNKNOWN'}`);
                 }
             } catch (e) {
-                console.warn('실거래가 API 로드 실패 (폴백 시세 및 매물 건수 표시):', e);
+                console.warn('[AptTrade] 초기 실거래가 API 로드 실패 (폴백 시세 및 매물 건수 표시):', e);
             }
 
             // 기존 오버레이 제거
@@ -1685,12 +1690,31 @@
         }
 
         // ===================================================
-        // 타 지역/전국 동적 실거래가 배지 캐시 및 상태 관리 (다중 시군구 & 뷰포트 전수 렌더링)
+        // 타 지역/전국 동적 실거래가 배지 캐시 및 상태 관리 (메모리 캐시 TTL 15분 적용)
         // ===================================================
-        const lawdTradeCache = new Map(); // lawdCd -> complexes data
+        const TRADE_CACHE_TTL_MS = 15 * 60 * 1000; // 15분 TTL (새로고침 시 메모리 초기화로 항상 최신 실거래가 반영)
+        const lawdTradeCache = new Map(); // lawdCd -> { data, timestamp, diagnosis }
         let dynamicComplexOverlays = [];  // 화면 내 동적 오버레이 목록
         let activeRenderedComplexNames = new Set(); // 화면에 렌더링된 단지명 중복 방지 Set
-        let currentGeocodeJobId = 0;      // 새로운 지도 이동 시 이전 순차 지오코딩 작업 취소용
+        let currentGeocodeJobId = 0;      // 새로운 지도 이동 시 이전 작업 취소용
+
+        function getValidCachedTrade(lawdCd) {
+            const entry = lawdTradeCache.get(lawdCd);
+            if (!entry) return null;
+            if (Date.now() - entry.timestamp > TRADE_CACHE_TTL_MS) {
+                lawdTradeCache.delete(lawdCd);
+                return null;
+            }
+            return entry.data;
+        }
+
+        function setCachedTrade(lawdCd, complexes, diagnosis) {
+            lawdTradeCache.set(lawdCd, {
+                data: complexes,
+                timestamp: Date.now(),
+                diagnosis: diagnosis
+            });
+        }
 
         // 도안동 및 인근 주요 기축 단지 기준 실거래 시세 (오프라인/API 지연 시 안전 보장 폴백용)
         const FALLBACK_COMPLEX_DATA = {
@@ -2196,21 +2220,37 @@
             const targetLawdCds = Array.from(lawdSet);
             if (targetLawdCds.length === 0) targetLawdCds.push('30170', '30200');
 
-            // 2. 구별 실거래가 병렬 조회 및 캐싱 (lawdTradeCache)
+            // 2. 구별 실거래가 병렬 조회 및 캐싱 (lawdTradeCache with 15분 TTL)
             const tradeFetchPromises = targetLawdCds.map(async (lawdCd) => {
-                if (lawdTradeCache.has(lawdCd)) {
-                    return lawdTradeCache.get(lawdCd);
+                const cachedData = getValidCachedTrade(lawdCd);
+                const isHit = Boolean(cachedData);
+                console.log(`[AptTrade] 요청 LAWD_CD: ${lawdCd} / 캐시 히트 여부: ${isHit ? 'HIT (15분 이내 메모리)' : 'MISS (신규 API 요청)'}`);
+
+                if (isHit) {
+                    return cachedData;
                 }
+
                 try {
-                    const res = await fetch(`/.netlify/functions/apt-trade?lawdCd=${lawdCd}&v=20261129_grid`);
+                    const res = await fetch(`/.netlify/functions/apt-trade?lawdCd=${lawdCd}&_t=${Date.now()}`);
                     if (res.ok) {
                         const json = await res.json();
                         const complexes = json.complexes || {};
-                        lawdTradeCache.set(lawdCd, complexes);
+                        setCachedTrade(lawdCd, complexes, json.diagnosis);
+
+                        // 브라우저 콘솔 진단 로그 출력
+                        const complexKeys = Object.keys(complexes);
+                        const sampleStr = complexKeys.slice(0, 3).map(k => `${k}(${complexes[k].latestPriceText || complexes[k].avgPriceText || '-'})`).join(', ');
+                        console.log(`[AptTrade] 수신 건수: ${complexKeys.length}단지 (실거래 ${json.totalDeals || 0}건) / 출처: ${json.source || 'UNKNOWN'} / 샘플 단지: [${sampleStr || '없음'}]`);
+
+                        if (json.diagnosis && json.diagnosis.error) {
+                            console.warn(`[AptTrade] 국토부 API 진단 알림:`, json.diagnosis.error);
+                        }
                         return complexes;
+                    } else {
+                        console.warn(`[AptTrade] API HTTP ${res.status} 오류 (${lawdCd})`);
                     }
                 } catch (e) {
-                    console.warn(`[AutoApt] 실거래가 ${lawdCd} 조회 실패:`, e);
+                    console.warn(`[AptTrade] 실거래가 ${lawdCd} 조회 실패:`, e);
                 }
                 return {};
             });

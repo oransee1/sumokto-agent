@@ -4,8 +4,8 @@
 const API_DEV_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
 const API_BASIC_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade';
 
-// 최근 N개월 YYYYMM 배열 생성 (기본 6개월)
-function getRecentMonths(count = 6) {
+// 최근 N개월 YYYYMM 배열 생성 (기본 최근 2~3개월)
+function getRecentMonths(count = 3) {
   const months = [];
   const now = new Date();
   for (let i = 0; i < count; i++) {
@@ -424,47 +424,90 @@ exports.handler = async (event) => {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Cache-Control': 'public, max-age=21600', // 6시간 캐시
+    // 5분 브라우저 캐시, 15분 CDN 캐시 (재방문/새로고침 시 최신 실거래가 반영 보장)
+    'Cache-Control': 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800',
   };
+
+  const paramLawd = event.queryStringParameters?.lawdCd;
+  const targetLawdCds = paramLawd ? [paramLawd] : ['30170', '30200'];
+
+  const paramDealYmd = event.queryStringParameters?.dealYmd;
+  const months = paramDealYmd ? [paramDealYmd] : getRecentMonths(3);
+
+  const diagnosticCalls = [];
 
   try {
     const rawKey = process.env.DATA_GO_KR_KEY || 'd77739eecbfae8c72dde2268530a2338c6aaf36c8046bc33a7e79d7e742998c7';
-    // 이중 인코딩 방지: 디코딩 후 인코딩 처리
-    const cleanKey = decodeURIComponent(rawKey).trim();
-
-    // 지역코드: 파라미터가 없으면 도안 일대를 포함하는 대전 서구(30170) 및 유성구(30200) 모두 조회
-    const paramLawd = event.queryStringParameters?.lawdCd;
-    const targetLawdCds = paramLawd ? [paramLawd] : ['30170', '30200'];
-    const months = getRecentMonths(6);
+    // 이중 인코딩/디코딩 방지 안전 처리
+    let cleanKey = (rawKey || '').trim();
+    try {
+      if (cleanKey.includes('%')) {
+        cleanKey = decodeURIComponent(cleanKey);
+      }
+    } catch (e) {}
 
     const fetchTasks = [];
     for (const lawd of targetLawdCds) {
       for (const ym of months) {
         fetchTasks.push(async () => {
-          // 1순위: RTMSDataSvcAptTradeDev
+          const callInfo = {
+            lawdCd: lawd,
+            dealYmd: ym,
+            status: null,
+            dealCount: 0,
+            endpoint: null,
+            error: null,
+          };
+
+          // 1순위: RTMSDataSvcAptTradeDev (개발/운영 Dev API)
           try {
             const urlDev = `${API_DEV_URL}?serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
             const res = await fetch(urlDev, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            callInfo.status = res.status;
+            callInfo.endpoint = 'Dev';
+
             const xml = await res.text();
             if (xml.includes('<item>')) {
-              return parseItems(xml);
+              const items = parseItems(xml);
+              callInfo.dealCount = items.length;
+              diagnosticCalls.push(callInfo);
+              return items;
+            } else {
+              const errCode = getTag(xml, ['returnReasonCode', 'resultCode']);
+              const errMsg = getTag(xml, ['returnAuthMsg', 'resultMsg', 'errMsg']);
+              if (errCode || errMsg) {
+                callInfo.error = `[Dev] ${errCode}: ${errMsg}`;
+              }
             }
           } catch (e) {
-            console.error(`[apt-trade] Fetch error for ${lawd} ${ym}:`, e.message);
+            callInfo.error = `[Dev Network] ${e.message}`;
           }
 
-          // 2순위 폴백: RTMSDataSvcAptTrade
+          // 2순위 폴백: RTMSDataSvcAptTrade (기본 API)
           try {
             const urlBasic = `${API_BASIC_URL}?serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
             const res2 = await fetch(urlBasic, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            callInfo.status = res2.status;
+            callInfo.endpoint = 'Basic';
+
             const xml2 = await res2.text();
             if (xml2.includes('<item>')) {
-              return parseItems(xml2);
+              const items = parseItems(xml2);
+              callInfo.dealCount = items.length;
+              diagnosticCalls.push(callInfo);
+              return items;
+            } else {
+              const errCode = getTag(xml2, ['returnReasonCode', 'resultCode']);
+              const errMsg = getTag(xml2, ['returnAuthMsg', 'resultMsg', 'errMsg']);
+              if (errCode || errMsg) {
+                callInfo.error = (callInfo.error ? callInfo.error + ' | ' : '') + `[Basic] ${errCode}: ${errMsg}`;
+              }
             }
           } catch (e2) {
-            // 무시
+            callInfo.error = (callInfo.error ? callInfo.error + ' | ' : '') + `[Basic Network] ${e2.message}`;
           }
 
+          diagnosticCalls.push(callInfo);
           return [];
         });
       }
@@ -473,7 +516,7 @@ exports.handler = async (event) => {
     const taskResults = await Promise.all(fetchTasks.map((fn) => fn()));
     const allDeals = taskResults.flat();
 
-    // 단지명별 그룹화
+    // 단지명별 실거래가 그룹화 및 산출 기준 명확화 (호갱노노 동일 기준: 최근 거래가 및 기간 평균가)
     const grouped = {};
     for (const deal of allDeals) {
       const key = deal.aptNm;
@@ -503,48 +546,82 @@ exports.handler = async (event) => {
         aptNm: key,
         umdNm: data.umdNm,
         jibun: data.jibun || '',
+        priceType: 'LATEST', // 대표 시세 산출 기준: 최근 거래가 우선
+        dealCount: data.deals.length,
         dealCount3m: data.deals.length,
         latestPrice: latest.dealAmount,
         latestPriceText: formatEok(latest.dealAmount),
         latestDate: latest.dealDate,
+        latestDealYmd: latest.dealDate,
         latestArea: Math.round(latest.excluUseAr),
         avgPrice: avgManwon,
+        avgDealAmount: avgManwon,
         avgPriceText: formatEok(avgManwon),
+        dataSource: 'MOLIT_REAL_API'
       };
     }
 
-    // 요청된 시군구(targetLawdCds)에 해당하는 기준 시세 단지 자동 보강 (누락 방지)
+    // 요청된 시군구(targetLawdCds)에 해당하는 기준 시세 단지 보강 (외부 API에 최근 거래가 없는 단지 안전 보장)
     for (const [fallbackKey, fallbackInfo] of Object.entries(FALLBACK_COMPLEX_DATA)) {
       if (targetLawdCds.includes(fallbackInfo.lawdCd) || targetLawdCds.length > 1) {
         const alreadyHas = Object.keys(summary).some((k) =>
           k.replace(/\s+/g, '').includes(fallbackKey)
         );
         if (!alreadyHas) {
-          summary[fallbackInfo.aptNm] = fallbackInfo;
+          summary[fallbackInfo.aptNm] = {
+            ...fallbackInfo,
+            dealCount: fallbackInfo.dealCount3m || 1,
+            priceType: 'LATEST',
+            latestDealYmd: fallbackInfo.latestDate,
+            avgDealAmount: fallbackInfo.avgPrice,
+            dataSource: 'FALLBACK_PRESET'
+          };
         }
       }
     }
+
+    const hasRealDeals = allDeals.length > 0;
+    const diagnosisErrors = diagnosticCalls
+      .filter((c) => c.error)
+      .map((c) => `${c.lawdCd}(${c.dealYmd}): ${c.error}`);
 
     return {
       statusCode: 200,
       headers,
       body: JSON.stringify({
         ok: true,
+        status: hasRealDeals ? 'SUCCESS' : 'FALLBACK_SERVED',
+        source: hasRealDeals ? 'MOLIT_REAL_API' : 'FALLBACK_PRESET',
         lawdCds: targetLawdCds,
         months,
         updatedAt: new Date().toISOString(),
         totalDeals: allDeals.length,
+        totalComplexes: Object.keys(summary).length,
+        diagnosis: {
+          keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
+          realDealsCount: allDeals.length,
+          source: hasRealDeals ? 'MOLIT_REAL_API' : 'FALLBACK_PRESET',
+          calculationCriteria: '최근 거래가(LATEST) 및 직전 3개월 거래 평균가(AVG_3M)',
+          apiCalls: diagnosticCalls,
+          error: diagnosisErrors.length > 0 ? diagnosisErrors.join(' ; ') : null,
+        },
         complexes: summary,
       }),
     };
   } catch (err) {
     console.error('[apt-trade] Handler error:', err);
-    // 에러 발생 시에도 프론트엔드가 멈추지 않도록 유효한 구조와 fallback 시세 반환
+    // 에러 발생 시에도 원인 및 진단 정보 반환 (에러 은폐 금지)
     const filteredFallback = {};
-    const paramLawd = event.queryStringParameters?.lawdCd;
     for (const [k, v] of Object.entries(FALLBACK_COMPLEX_DATA)) {
       if (!paramLawd || v.lawdCd === paramLawd) {
-        filteredFallback[k] = v;
+        filteredFallback[k] = {
+          ...v,
+          dealCount: v.dealCount3m || 1,
+          priceType: 'LATEST',
+          latestDealYmd: v.latestDate,
+          avgDealAmount: v.avgPrice,
+          dataSource: 'FALLBACK_PRESET'
+        };
       }
     }
     return {
@@ -552,8 +629,20 @@ exports.handler = async (event) => {
       headers,
       body: JSON.stringify({
         ok: false,
+        status: 'ERROR',
+        source: 'FALLBACK_PRESET',
         error: err.message,
+        lawdCds: targetLawdCds,
+        months,
         totalDeals: 0,
+        totalComplexes: Object.keys(filteredFallback).length,
+        diagnosis: {
+          keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
+          realDealsCount: 0,
+          source: 'FALLBACK_PRESET',
+          calculationCriteria: '최근 거래가(LATEST) 및 직전 3개월 거래 평균가(AVG_3M)',
+          error: err.message,
+        },
         complexes: filteredFallback,
       }),
     };
