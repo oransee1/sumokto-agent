@@ -233,6 +233,32 @@ const FALLBACK_COMPLEX_DATA = {
     latestArea: 84,
     avgPrice: 67500,
     avgPriceText: '6.8억'
+  },
+  '도안13단지예미지': {
+    aptNm: '도안신도시13단지예미지',
+    umdNm: '원신흥동',
+    jibun: '528',
+    lawdCd: '30200',
+    dealCount3m: 7,
+    latestPrice: 61000,
+    latestPriceText: '6.1억',
+    latestDate: '2024-10-28',
+    latestArea: 84,
+    avgPrice: 60500,
+    avgPriceText: '6.1억'
+  },
+  '어울림하트': {
+    aptNm: '도안어울림하트',
+    umdNm: '원신흥동',
+    jibun: '529',
+    lawdCd: '30200',
+    dealCount3m: 8,
+    latestPrice: 56000,
+    latestPriceText: '5.6억',
+    latestDate: '2024-10-29',
+    latestArea: 84,
+    avgPrice: 55800,
+    avgPriceText: '5.6억'
   }
 };
 

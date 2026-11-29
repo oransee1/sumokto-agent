@@ -1700,7 +1700,11 @@
             '도안한라비발디': { aptNm: '도안한라비발디', latestPriceText: '6.3억', latestArea: 84, latestDate: '2024-10-19', avgPriceText: '6.3억' },
             '도안아이파크시티1단지': { aptNm: '도안아이파크시티1단지', latestPriceText: '8.5억', latestArea: 84, latestDate: '2024-11-02', avgPriceText: '8.5억' },
             '도안아이파크시티2단지': { aptNm: '도안아이파크시티2단지', latestPriceText: '8.7억', latestArea: 84, latestDate: '2024-11-03', avgPriceText: '8.7억' },
-            '갑천1블록트리풀시티힐스테이트': { aptNm: '갑천1블록트리풀시티힐스테이트', latestPriceText: '6.8억', latestArea: 84, latestDate: '2024-10-26', avgPriceText: '6.8억' }
+            '갑천1블록트리풀시티힐스테이트': { aptNm: '갑천1블록트리풀시티힐스테이트', latestPriceText: '6.8억', latestArea: 84, latestDate: '2024-10-26', avgPriceText: '6.8억' },
+            '도안13단지예미지': { aptNm: '도안신도시13단지예미지', latestPriceText: '6.1억', latestArea: 84, latestDate: '2024-10-28', avgPriceText: '6.1억' },
+            '예미지': { aptNm: '도안신도시13단지예미지', latestPriceText: '6.1억', latestArea: 84, latestDate: '2024-10-28', avgPriceText: '6.1억' },
+            '도안어울림하트': { aptNm: '도안어울림하트', latestPriceText: '5.6억', latestArea: 84, latestDate: '2024-10-29', avgPriceText: '5.6억' },
+            '어울림하트': { aptNm: '도안어울림하트', latestPriceText: '5.6억', latestArea: 84, latestDate: '2024-10-29', avgPriceText: '5.6억' }
         };
 
         // 도안동 및 인근 주요 기축 단지 프리셋 중심 좌표 (지오코딩 지연/실패 방지용)
@@ -1724,16 +1728,22 @@
             '도안아이파크시티2단지': { lat: 36.3375, lng: 127.3428 },
             '대전아이파크시티2단지': { lat: 36.3375, lng: 127.3428 },
             '갑천1블록트리풀시티힐스테이트': { lat: 36.3440, lng: 127.3488 },
-            '트리풀시티힐스테이트': { lat: 36.3440, lng: 127.3488 }
+            '트리풀시티힐스테이트': { lat: 36.3440, lng: 127.3488 },
+            '도안13단지예미지': { lat: 36.3311, lng: 127.3430 },
+            '예미지': { lat: 36.3311, lng: 127.3430 },
+            '금성백조예미지': { lat: 36.3311, lng: 127.3430 },
+            '도안어울림하트': { lat: 36.3343, lng: 127.3415 },
+            '어울림하트': { lat: 36.3343, lng: 127.3415 }
         };
 
-        // 단지 중심 좌표 로컬 영구 캐시 (v2 캐시 키 적용 및 구버전 오차 캐시 초기화)
-        const COMPLEX_COORD_CACHE_KEY = 'sumokto_complex_coords_v2';
+        // 단지 중심 좌표 로컬 영구 캐시 (v3 캐시 키 적용 및 구버전 오차 캐시 초기화)
+        const COMPLEX_COORD_CACHE_KEY = 'sumokto_complex_coords_v3';
         try {
-            localStorage.removeItem('sumokto_complex_coords'); // 구버전 오차 좌표 캐시 완전 삭제
+            localStorage.removeItem('sumokto_complex_coords');
+            localStorage.removeItem('sumokto_complex_coords_v2');
         } catch (e) {}
 
-        function getCachedComplexCoord(key, aptNm) {
+        function getCachedComplexCoordV3(key, aptNm) {
             try {
                 const cache = JSON.parse(localStorage.getItem(COMPLEX_COORD_CACHE_KEY) || '{}');
                 if (cache[key]) return cache[key];
@@ -1751,7 +1761,7 @@
             return null;
         }
 
-        function setCachedComplexCoord(key, coord) {
+        function setCachedComplexCoordV3(key, coord) {
             try {
                 const cache = JSON.parse(localStorage.getItem(COMPLEX_COORD_CACHE_KEY) || '{}');
                 cache[key] = coord;
@@ -1872,90 +1882,47 @@
         }
 
         // ===================================================
-        // [카카오 Places 화면 기반 전국 아파트 자동 탐지 & 국토부 실거래가 자동 매칭 엔진]
+        // [화면 내 법정동(umdNm) 기반 실거래가 우선 렌더링 & 지번 정밀 매칭 엔진]
         // ===================================================
 
-        // 1. 현재 화면(bounds) 내 모든 아파트 자동 검색 (부대시설, 상가, 개별 동 제외 필터링 적용)
-        function searchApartmentsInBounds(bounds) {
+        // 지번 주소(1순위) 또는 키워드(2순위 폴백) 기반 단지 정밀 좌표 비동기 검색
+        function resolveComplexCoordByJibunOrKeyword(sggName, umdNm, jibun, aptNm) {
             return new Promise((resolve) => {
-                if (!window.kakao || !kakao.maps || !kakao.maps.services || !kakao.maps.services.Places) {
-                    return resolve([]);
-                }
-                const places = new kakao.maps.services.Places();
-                const detectedApts = [];
-                const seenIds = new Set();
-                const maxPages = 3;
-
-                // 부대시설, 편의시설 및 기타 비아파트 제외 키워드 목록
-                const EXCLUDE_KEYWORDS = [
-                    '관리사무소', '관리소', '입주자대표', '충전소', 'atm', '정문', '후문', '서문', '동문', '남문', '북문',
-                    '주차장', '어린이집', '경로당', '노인정', '상가', '부동산', '공인중개사', '커뮤니티', '도서관', '놀이터',
-                    '경비실', '경비소', '모델하우스', '홍보관', '출입구', '게이트', '지하', '피트니스', '골프', '은행'
-                ];
-
-                // 개별 동 번호 제외 정규식 (예: 101동, 111동, 203동 등)
-                const DONG_REGEX = /\b\d+동(?:\s|$|\b)/;
-
-                function searchPage(page) {
-                    places.keywordSearch('아파트', function(result, status, pagination) {
+                // 1순위: 법정동 + 지번 주소 검색 (국토부 실거래가 필지 중심)
+                const jibunQuery = `${sggName} ${umdNm} ${jibun}`.trim();
+                if (geocoder && jibun && jibunQuery.length > 3) {
+                    geocoder.addressSearch(jibunQuery, function(result, status) {
                         if (status === kakao.maps.services.Status.OK && result && result.length > 0) {
-                            for (const item of result) {
-                                if (seenIds.has(item.id)) continue;
-                                seenIds.add(item.id);
-
-                                const cat = (item.category_name || '').toLowerCase();
-                                const name = (item.place_name || '').toLowerCase();
-
-                                // 1. 카테고리 필터: '아파트' 포함 및 비주거 카테고리(금융, 충전, 주차, 교육, 상가 등) 제외
-                                const isAptCategory = cat.includes('아파트') && 
-                                    !cat.includes('충전') && 
-                                    !cat.includes('주차') && 
-                                    !cat.includes('은행') && 
-                                    !cat.includes('금융') && 
-                                    !cat.includes('어린이집') && 
-                                    !cat.includes('유치원') && 
-                                    !cat.includes('상가') && 
-                                    !cat.includes('관리');
-
-                                if (!isAptCategory && !name.endsWith('아파트')) {
-                                    continue;
-                                }
-
-                                // 2. 부대시설/편의시설 제외 키워드 검사
-                                const hasExclude = EXCLUDE_KEYWORDS.some(kw => name.includes(kw));
-                                if (hasExclude) {
-                                    continue;
-                                }
-
-                                // 3. 개별 동(101동, 111동 등) 제외 검사
-                                if (DONG_REGEX.test(item.place_name)) {
-                                    continue;
-                                }
-
-                                detectedApts.push({
-                                    id: item.id,
-                                    place_name: item.place_name,
-                                    lat: parseFloat(item.y),
-                                    lng: parseFloat(item.x),
-                                    address: item.road_address_name || item.address_name || ''
-                                });
-                            }
-                            if (pagination && pagination.hasNextPage && page < maxPages) {
-                                searchPage(page + 1);
-                            } else {
-                                resolve(detectedApts);
-                            }
-                        } else {
-                            resolve(detectedApts);
+                            return resolve({ lat: parseFloat(result[0].y), lng: parseFloat(result[0].x) });
                         }
-                    }, {
-                        bounds: bounds,
-                        size: 15,
-                        page: page
+                        fallbackKeyword();
+                    });
+                } else {
+                    fallbackKeyword();
+                }
+
+                // 2순위 폴백: 키워드 검색 (부대시설, 동 제외 대표 단지 POI)
+                function fallbackKeyword() {
+                    if (!window.kakao || !kakao.maps || !kakao.maps.services || !kakao.maps.services.Places) {
+                        return resolve(null);
+                    }
+                    const places = new kakao.maps.services.Places();
+                    const query = `${umdNm} ${aptNm}`.trim();
+                    places.keywordSearch(query, function(result, status) {
+                        if (status === kakao.maps.services.Status.OK && result && result.length > 0) {
+                            // 관리사무소, 충전소, 개별 동 제외
+                            const match = result.find(item => {
+                                const name = item.place_name || '';
+                                const isFacility = /관리사무소|충전소|atm|정문|후문|상가|어린이집/i.test(name);
+                                const isDong = /\b\d+동(?:\s|$|\b)/.test(name);
+                                return !isFacility && !isDong;
+                            }) || result[0];
+
+                            return resolve({ lat: parseFloat(match.y), lng: parseFloat(match.x) });
+                        }
+                        resolve(null);
                     });
                 }
-
-                searchPage(1);
             });
         }
 
@@ -1969,68 +1936,66 @@
                 .toLowerCase();
         }
 
-        // 실거래가 맵과 카카오 아파트명 유연한 정규화 매칭
-        function matchComplexTrade(placeName, tradeComplexes) {
-            if (!tradeComplexes) return null;
-            const cleanPlace = cleanComplexName(placeName);
-            if (!cleanPlace) return null;
+        // 단지 CustomOverlay 생성 및 지도 배치 헬퍼
+        function createAndRenderComplexOverlay(apt, latlng) {
+            let displayAptName = (apt.aptNm || '')
+                .replace(/\(.*?\)|\[.*?\]/g, '')
+                .replace(/대전\s*/g, '')
+                .trim();
 
-            // 1단계: 정규화 키 완전 일치
-            for (const [aptKey, info] of Object.entries(tradeComplexes)) {
-                const cleanTrade = cleanComplexName(aptKey);
-                if (cleanTrade && cleanPlace === cleanTrade) {
-                    return info;
-                }
+            if (displayAptName.endsWith('아파트') && displayAptName.length > 3) {
+                displayAptName = displayAptName.replace(/아파트$/, '');
             }
 
-            // 2단계: 핵심 키워드 상호 포함 (2글자 이상)
-            for (const [aptKey, info] of Object.entries(tradeComplexes)) {
-                const cleanTrade = cleanComplexName(aptKey);
-                if (cleanTrade.length >= 2 && cleanPlace.length >= 2) {
-                    if (cleanPlace.includes(cleanTrade) || cleanTrade.includes(cleanPlace)) {
-                        return info;
-                    }
-                }
+            const listingCount = countOwnListings(allProperties, [apt.aptNm]);
+            let priceText = apt.latestPriceText || '시세조회중';
+            let subInfo = apt.aptNm;
+
+            if (apt.latestPriceText && apt.latestPriceText !== '-') {
+                priceText = apt.latestPriceText;
+                subInfo = `최근 실거래 ${apt.latestArea || ''}㎡ (${apt.latestDate || ''})`;
+            } else if (apt.avgPriceText && apt.avgPriceText !== '-') {
+                priceText = apt.avgPriceText;
+                subInfo = `평균 실거래 시세`;
             }
 
-            // 3단계: 단지 대표 핵심 키워드 fallback 매칭
-            const fallbackKeywords = [
-                { kw: '베르디움', matchKeys: ['도안베르디움', '호반베르디움'] },
-                { kw: '수목토', matchKeys: ['도안수목토'] },
-                { kw: '아이파크시티', matchKeys: ['도안아이파크시티', '대전아이파크시티'] },
-                { kw: '아이파크', matchKeys: ['도안아이파크'] },
-                { kw: '리슈빌', matchKeys: ['도안리슈빌'] },
-                { kw: '레이크포레', matchKeys: ['트리풀시티레이크포레', '트리풀시티 레이크포레'] },
-                { kw: '트리쉐이드', matchKeys: ['도안우미린트리쉐이드', '우미린트리쉐이드'] },
-                { kw: '풀하우스', matchKeys: ['도안린풀하우스', '우미린풀하우스'] },
-                { kw: '한라비발디', matchKeys: ['도안한라비발디', '한라비발디'] },
-                { kw: '힐스테이트', matchKeys: ['갑천1블록트리풀시티힐스테이트', '트리풀시티힐스테이트'] }
-            ];
+            const el = document.createElement('div');
+            el.className = 'complex-badge';
+            el.innerHTML = `
+                <div class="complex-badge-top">
+                    <div class="complex-badge-name">${displayAptName}</div>
+                    <div class="complex-badge-price">${priceText}</div>
+                </div>
+                <div class="complex-badge-bottom">매물 ${listingCount}건</div>
+            `;
+            el.title = `${apt.umdNm || ''} ${apt.jibun || ''} ${apt.aptNm} | ${subInfo}`;
 
-            for (const fb of fallbackKeywords) {
-                if (cleanPlace.includes(fb.kw)) {
-                    for (const [aptKey, info] of Object.entries(tradeComplexes)) {
-                        const cleanTrade = cleanComplexName(aptKey);
-                        if (fb.matchKeys.some(mk => cleanTrade.includes(cleanComplexName(mk)))) {
-                            return info;
-                        }
-                    }
-                }
-            }
+            el.addEventListener('click', () => {
+                map.setLevel(3, { animate: true });
+                map.panTo(latlng);
+                handleComplexBadgeClick(displayAptName);
+            });
 
-            return null;
+            // xAnchor: 0.5, yAnchor: 0.5 중앙 정렬 (매물 핀 아래 차분하게 zIndex: 20)
+            const overlay = new kakao.maps.CustomOverlay({
+                position: latlng,
+                content: el,
+                xAnchor: 0.5,
+                yAnchor: 0.5,
+                zIndex: 20,
+            });
+            overlay._complexName = displayAptName;
+
+            const showComplex = currentViewMode !== 'SUBSCRIPTION';
+            overlay.setMap(showComplex ? map : null);
+            dynamicComplexOverlays.push(overlay);
         }
 
-        // 현재 화면 내 모든 아파트 자동 탐지 및 시세 배지 렌더링
+        // 현재 화면 내 법정동(umdNm) 기반 실거래 아파트 전수 자동 탐지 및 배지 렌더링
         async function autoDetectAndRenderApartmentBadges() {
             if (!map) return;
             if (currentViewMode === 'SUBSCRIPTION') return;
             const level = map.getLevel();
-            if (level > 6) {
-                // 레벨 7 이상(원거리 시도 전체 뷰)에서는 오버레이 정리
-                dynamicComplexOverlays.forEach(ov => ov.setMap(null));
-                return;
-            }
 
             const bounds = map.getBounds();
             const center = map.getCenter();
@@ -2038,43 +2003,58 @@
 
             const thisJobId = ++currentGeocodeJobId;
 
-            // 화면 5개 대표 포인트 (중앙, 북서, 북동, 남서, 남동)
+            // 1. 현재 지도 화면의 법정동 목록 추출 (3×3 격자 9개 포인트 병렬 호출)
             const ne = bounds.getNorthEast();
             const sw = bounds.getSouthWest();
-            const points = [
-                { lng: center.getLng(), lat: center.getLat() },
-                { lng: sw.getLng(), lat: ne.getLat() },
-                { lng: ne.getLng(), lat: ne.getLat() },
-                { lng: sw.getLng(), lat: sw.getLat() },
-                { lng: ne.getLng(), lat: sw.getLat() },
+            const minLat = sw.getLat();
+            const maxLat = ne.getLat();
+            const minLng = sw.getLng();
+            const maxLng = ne.getLng();
+            const midLat = center.getLat();
+            const midLng = center.getLng();
+
+            const gridPoints = [
+                { lat: midLat, lng: midLng }, // 1. 중앙
+                { lat: maxLat, lng: minLng }, // 2. 북서
+                { lat: maxLat, lng: midLng }, // 3. 북중
+                { lat: maxLat, lng: maxLng }, // 4. 북동
+                { lat: midLat, lng: minLng }, // 5. 서중
+                { lat: midLat, lng: maxLng }, // 6. 동중
+                { lat: minLat, lng: minLng }, // 7. 남서
+                { lat: minLat, lng: midLng }, // 8. 남중
+                { lat: minLat, lng: maxLng }  // 9. 남동
             ];
 
-            // 1. 카카오 Places로 화면 내 아파트 자동 검색 & 2. 화면 내 법정동코드 병렬 조회
-            const [detectedApts, regionResults] = await Promise.all([
-                searchApartmentsInBounds(bounds),
-                Promise.all(points.map(p => getRegionCodeAsync(p.lng, p.lat)))
-            ]);
-
+            const regionResults = await Promise.all(gridPoints.map(p => getRegionCodeAsync(p.lng, p.lat)));
             if (thisJobId !== currentGeocodeJobId) return;
 
-            // 법정동코드 중복 제거
-            const targetLawdCds = [];
+            const lawdSet = new Set();
+            const umdSet = new Set();
+            const sggMap = new Map();
+
             for (const r of regionResults) {
-                if (r && r.lawdCd && !targetLawdCds.includes(r.lawdCd)) {
-                    targetLawdCds.push(r.lawdCd);
+                if (r && r.lawdCd) {
+                    lawdSet.add(r.lawdCd);
+                    if (r.region3) {
+                        umdSet.add(r.region3);
+                        umdSet.add(r.region3.replace(/동$/, ''));
+                    }
+                    if (r.region2 && !sggMap.has(r.lawdCd)) {
+                        sggMap.set(r.lawdCd, r.region2);
+                    }
                 }
             }
-            if (targetLawdCds.length === 0) {
-                targetLawdCds.push('30170', '30200');
-            }
 
-            // 2. 해당 시군구 실거래가 병렬 조회 (메모리 캐시 활용)
+            const targetLawdCds = Array.from(lawdSet);
+            if (targetLawdCds.length === 0) targetLawdCds.push('30170', '30200');
+
+            // 2. 구별 실거래가 전체 목록 수신 및 화면 내 법정동 소속 아파트 전수 추출
             const tradeFetchPromises = targetLawdCds.map(async (lawdCd) => {
                 if (lawdTradeCache.has(lawdCd)) {
                     return lawdTradeCache.get(lawdCd);
                 }
                 try {
-                    const res = await fetch(`/.netlify/functions/apt-trade?lawdCd=${lawdCd}&v=20261129_auto`);
+                    const res = await fetch(`/.netlify/functions/apt-trade?lawdCd=${lawdCd}&v=20261129_grid`);
                     if (res.ok) {
                         const json = await res.json();
                         const complexes = json.complexes || {};
@@ -2082,7 +2062,7 @@
                         return complexes;
                     }
                 } catch (e) {
-                    console.warn(`[AutoApt] 실거래가 ${lawdCd} 조회 실패:`, e);
+                    console.warn(`[DongApt] 실거래가 ${lawdCd} 조회 실패:`, e);
                 }
                 return {};
             });
@@ -2092,112 +2072,106 @@
 
             const mergedTradeMap = Object.assign({}, FALLBACK_COMPLEX_DATA, ...tradeMaps);
 
+            // 화면 법정동(umdSet)에 해당하는 실거래 아파트 전수 추출
+            const candidateApts = [];
+            const seenTradeKeys = new Set();
+
+            for (const [key, info] of Object.entries(mergedTradeMap)) {
+                const umd = (info.umdNm || '').trim();
+                const cleanUmd = umd.replace(/동$/, '');
+                const isInScreenUmd = umdSet.size === 0 || umdSet.has(umd) || umdSet.has(cleanUmd);
+                if (!isInScreenUmd) continue;
+
+                const tradeKey = cleanComplexName(info.aptNm || key);
+                if (seenTradeKeys.has(tradeKey)) continue;
+                seenTradeKeys.add(tradeKey);
+
+                candidateApts.push({
+                    ...info,
+                    aptNm: info.aptNm || key,
+                    tradeKey: tradeKey
+                });
+            }
+
+            // 줌 레벨에 따른 단지 수 제어 (level >= 7: 거래량 상위 25개, level <= 6: 전수)
+            let targetApts = candidateApts;
+            if (level >= 7) {
+                targetApts.sort((a, b) => (b.dealCount3m || 0) - (a.dealCount3m || 0));
+                targetApts = targetApts.slice(0, 25);
+            }
+
             // 기존 동적 오버레이 정리
             dynamicComplexOverlays.forEach(ov => ov.setMap(null));
             dynamicComplexOverlays = [];
 
-            // 도안 4대 단지 이미 렌더링된 Set
+            // 도안 4대 단지 키 등록 (중복 배지 생성 방지)
             const doanTradeKeys = new Set();
             DOAN_COMPLEXES.forEach(c => {
                 doanTradeKeys.add(cleanComplexName(c.displayName));
             });
 
-            // 3. 화면 내 감지된 아파트와 실거래가 매칭 (단지당 무조건 1개만 배지 생성)
-            const matchedComplexMap = new Map(); // cleanTradeKey -> { apt, tradeInfo }
+            // 3. 지번 기반 정밀 좌표 매칭 및 영구 캐싱
+            const geocodeQueue = [];
+            let renderedCount = 0;
 
-            for (const apt of detectedApts) {
-                // 실거래가 매칭
-                const tradeInfo = matchComplexTrade(apt.place_name, mergedTradeMap);
-                if (!tradeInfo) continue;
-
-                const tradeKey = cleanComplexName(tradeInfo.aptNm);
-
-                // 도안 4대 단지 중 하나인 경우 카카오 Places 공식 좌표로 위치 정밀 스냅 (새 오버레이 생성 안 함)
-                if (doanTradeKeys.has(tradeKey)) {
-                    const doanComplex = DOAN_COMPLEXES.find(dc => cleanComplexName(dc.displayName) === tradeKey);
-                    if (doanComplex) {
-                        doanComplex.lat = apt.lat;
-                        doanComplex.lng = apt.lng;
-                        const ov = complexOverlays.find(o => o._complexId === doanComplex.id);
-                        if (ov) {
-                            ov.setPosition(new kakao.maps.LatLng(apt.lat, apt.lng));
-                        }
-                    }
+            for (const apt of targetApts) {
+                // 도안 4대 단지는 complexOverlays로 이미 단지 중앙에 표시되므로 dynamicComplexOverlays 생성 제외
+                if (doanTradeKeys.has(apt.tradeKey)) {
                     continue;
                 }
 
-                // 단지당 배지 1개만 보장: 후보가 여러 개라면 이름이 가장 짧고 깔끔한 순수 단지명을 우선 선택
-                if (!matchedComplexMap.has(tradeKey)) {
-                    matchedComplexMap.set(tradeKey, { apt, tradeInfo });
-                } else {
-                    const existing = matchedComplexMap.get(tradeKey);
-                    if (apt.place_name.length < existing.apt.place_name.length) {
-                        matchedComplexMap.set(tradeKey, { apt, tradeInfo });
+                const cacheKey = `${apt.lawdCd || ''}_${apt.umdNm || ''}_${apt.aptNm}`;
+                const coord = getCachedComplexCoordV3(cacheKey, apt.aptNm);
+
+                if (coord && coord.lat && coord.lng) {
+                    const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
+                    if (bounds.contain(latlng)) {
+                        createAndRenderComplexOverlay(apt, latlng);
+                        renderedCount++;
                     }
+                } else {
+                    // 캐시에 없는 신규 단지만 지오코딩 큐에 추가
+                    geocodeQueue.push({ apt, cacheKey });
                 }
             }
 
-            let matchedCount = matchedComplexMap.size;
+            // 4. 캐시에 없는 신규 단지 순차 지오코딩 (100ms 간격으로 카카오 API 한도 보호)
+            if (geocodeQueue.length > 0) {
+                let qIdx = 0;
+                function processGeocodeQueue() {
+                    if (thisJobId !== currentGeocodeJobId) return;
+                    if (qIdx >= geocodeQueue.length) {
+                        const displayUmds = Array.from(umdSet).filter(u => u.endsWith('동'));
+                        console.log(`[DongApt] 화면 법정동: [${displayUmds.join(', ')}] / 대상 단지: ${targetApts.length}개 / 표시 완료: ${renderedCount}개`);
+                        return;
+                    }
 
-            // 4. 엄선된 단지 대표 POI마다 배지 생성 (단지당 정확히 1개)
-            for (const [tradeKey, { apt, tradeInfo }] of matchedComplexMap.entries()) {
-                let displayAptName = apt.place_name
-                    .replace(/\(.*?\)|\[.*?\]/g, '')
-                    .replace(/대전\s*/g, '')
-                    .trim();
+                    const { apt, cacheKey } = geocodeQueue[qIdx++];
+                    const sggName = sggMap.get(apt.lawdCd) || '';
 
-                // '아파트' 접미어 제거하여 배지 가독성 극대화 (예: '도안베르디움아파트' -> '도안베르디움')
-                if (displayAptName.endsWith('아파트') && displayAptName.length > 3) {
-                    displayAptName = displayAptName.replace(/아파트$/, '');
+                    resolveComplexCoordByJibunOrKeyword(sggName, apt.umdNm, apt.jibun, apt.aptNm)
+                        .then(coord => {
+                            if (thisJobId !== currentGeocodeJobId) return;
+                            if (coord && coord.lat && coord.lng) {
+                                setCachedComplexCoordV3(cacheKey, coord);
+                                const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
+                                const curBounds = map.getBounds();
+                                if (curBounds && curBounds.contain(latlng)) {
+                                    createAndRenderComplexOverlay(apt, latlng);
+                                    renderedCount++;
+                                }
+                            }
+                            setTimeout(processGeocodeQueue, 100);
+                        })
+                        .catch(() => {
+                            setTimeout(processGeocodeQueue, 100);
+                        });
                 }
-
-                const latlng = new kakao.maps.LatLng(apt.lat, apt.lng);
-                const listingCount = countOwnListings(allProperties, [tradeInfo.aptNm, apt.place_name]);
-                let priceText = tradeInfo.latestPriceText || '시세조회중';
-                let subInfo = tradeInfo.aptNm;
-
-                if (tradeInfo.latestPriceText && tradeInfo.latestPriceText !== '-') {
-                    priceText = tradeInfo.latestPriceText;
-                    subInfo = `최근 실거래 ${tradeInfo.latestArea || ''}㎡ (${tradeInfo.latestDate || ''})`;
-                } else if (tradeInfo.avgPriceText && tradeInfo.avgPriceText !== '-') {
-                    priceText = tradeInfo.avgPriceText;
-                    subInfo = `평균 실거래 시세`;
-                }
-
-                const el = document.createElement('div');
-                el.className = 'complex-badge';
-                el.innerHTML = `
-                    <div class="complex-badge-top">
-                        <div class="complex-badge-name">${displayAptName}</div>
-                        <div class="complex-badge-price">${priceText}</div>
-                    </div>
-                    <div class="complex-badge-bottom">매물 ${listingCount}건</div>
-                `;
-                el.title = `${apt.address} | ${subInfo}`;
-
-                el.addEventListener('click', () => {
-                    map.setLevel(3, { animate: true });
-                    map.panTo(latlng);
-                    handleComplexBadgeClick(displayAptName);
-                });
-
-                // xAnchor: 0.5, yAnchor: 0.5 중앙 정렬 (매물 핀 아래 차분하게 zIndex: 20)
-                const overlay = new kakao.maps.CustomOverlay({
-                    position: latlng,
-                    content: el,
-                    xAnchor: 0.5,
-                    yAnchor: 0.5,
-                    zIndex: 20,
-                });
-                overlay._complexName = displayAptName;
-
-                const showComplex = currentViewMode !== 'SUBSCRIPTION';
-                overlay.setMap(showComplex ? map : null);
-                dynamicComplexOverlays.push(overlay);
+                processGeocodeQueue();
+            } else {
+                const displayUmds = Array.from(umdSet).filter(u => u.endsWith('동'));
+                console.log(`[DongApt] 화면 법정동: [${displayUmds.join(', ')}] / 대상 단지: ${targetApts.length}개 / 표시 완료: ${renderedCount}개`);
             }
-
-            // 요청된 브라우저 콘솔 로그 출력 (3단계)
-            console.log(`[AutoApt] 화면 내 감지 아파트: ${detectedApts.length}개 / 시세 매칭 성공: ${matchedCount}개`);
         }
 
         // 지도 화면 변경 시 debounce 500ms로 자동 탐지 실행
