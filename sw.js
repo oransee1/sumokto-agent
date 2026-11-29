@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v58 - Self-Resolving Geo Badge Module 탑재)
-const CACHE_NAME = 'sumokto-chebol-v58';
+// 도안수목토 재벌부동산 PWA Service Worker (v59 - 108동 기준 좌측 2동 앵커 및 30m 반경 스캔 보정 탑재)
+const CACHE_NAME = 'sumokto-chebol-v59';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

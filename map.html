@@ -725,7 +725,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V8_GEO_RESOLVER"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V9_108DONG_30M_ANCHOR"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -849,7 +849,7 @@
             '수목토_111': { lat: 36.32050, lng: 127.34510 },
             '수목토_112': { lat: 36.31970, lng: 127.34490 },
             '수목토_113': { lat: 36.31780, lng: 127.34460 },
-            '수목토_114': { lat: 36.31880, lng: 127.34440 },
+            '수목토_114': { lat: 36.32010, lng: 127.34440 }, // 108동 기준 좌측 2동 실측 보정
             '수목토_115': { lat: 36.31970, lng: 127.34410 },
             '수목토_116': { lat: 36.31870, lng: 127.34410 },
             '수목토_117': { lat: 36.31770, lng: 127.34390 }
@@ -1483,6 +1483,20 @@
                 applyFilters();
                 initComplexBadges(map, allProperties, handleComplexBadgeClick);
                 return;
+            }
+
+            // 1. 108동 앵커 사전 등록 (114동 등 상대 오프셋 기준점 제공)
+            if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.registerDongAnchor === 'function') {
+                for (const p of list) {
+                    const text = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
+                    if (text.includes('108동')) {
+                        const eLat = Number(p.lat);
+                        const eLng = Number(p.lng);
+                        if (Number.isFinite(eLat) && Number.isFinite(eLng) && eLat !== 0 && Math.abs(eLat - 36.3204) > 0.0001) {
+                            window.GeoBadgeResolver.registerDongAnchor('108동', eLat, eLng, '도안수목토아파트');
+                        }
+                    }
+                }
             }
 
             let pendingCount = list.length;

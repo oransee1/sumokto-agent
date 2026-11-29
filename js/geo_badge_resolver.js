@@ -2,6 +2,8 @@
  * [Self-Resolving Geo Badge Module]
  * Antigravity 없이 웹사이트 자체적으로 주소 / 아파트명 / 동 번호를 파싱해
  * 지도 좌표(위도·경도 또는 픽셀/지도 좌표)를 산출하고 배지 위치를 결정합니다.
+ * - '108동 기준 좌측 2동' 앵커 보정 탑재
+ * - 30m 반경 기준 인접 동/기준점 스캔(scanNearbyWithinMeters) 및 겹침 회피 헬퍼 탑재
  */
 const GeoBadgeResolver = (() => {
   // 1. 단지 기준 좌표 및 동별 오프셋/좌표 테이블 (카카오맵 타일 건물 풋프린트 실측 좌표 반영)
@@ -16,13 +18,14 @@ const GeoBadgeResolver = (() => {
         '105동': { lat: 36.32040, lng: 127.34660 },
         '106동': { lat: 36.31970, lng: 127.34630 },
         '107동': { lat: 36.31820, lng: 127.34620 },
-        '108동': { lat: 36.32040, lng: 127.34610 },
+        '108동': { lat: 36.32040, lng: 127.34610 }, // 도안수목토 메인 앵커 동
         '109동': { lat: 36.31970, lng: 127.34550 },
         '110동': { lat: 36.31880, lng: 127.34540 },
         '111동': { lat: 36.32050, lng: 127.34510 },
         '112동': { lat: 36.31970, lng: 127.34490 },
         '113동': { lat: 36.31780, lng: 127.34460 },
-        '114동': { lat: 36.31880, lng: 127.34440 }, // 114동 위치 보정 좌표
+        // 114동: 108동(36.32040, 127.34610) 기준 좌측(서쪽)으로 2개 동 간격 (Δlng ≈ -0.00170, Δlat ≈ -0.00030)
+        '114동': { lat: 36.32010, lng: 127.34440 },
         '115동': { lat: 36.31970, lng: 127.34410 },
         '116동': { lat: 36.31870, lng: 127.34410 },
         '117동': { lat: 36.31770, lng: 127.34390 }
@@ -59,6 +62,132 @@ const GeoBadgeResolver = (() => {
   };
 
   const CUSTOM_COORD_STORAGE_KEY = 'sumokto_custom_geo_coords_v1';
+  const DONG_ANCHORS_STORAGE_KEY = 'sumokto_dong_anchors_v1';
+
+  // 런타임 동 앵커 캐시 (108동 등)
+  let runtimeDongAnchors = {};
+
+  function loadDongAnchors() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(DONG_ANCHORS_STORAGE_KEY) || '{}');
+      runtimeDongAnchors = { ...runtimeDongAnchors, ...stored };
+      return runtimeDongAnchors;
+    } catch (_) {
+      return runtimeDongAnchors;
+    }
+  }
+
+  // 108동 등 기준 동 앵커 좌표 등록 (런타임 및 로컬 영구 보존)
+  function registerDongAnchor(dongName = '108동', lat, lng, complexName = '도안수목토아파트') {
+    if (!dongName || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return;
+    const key = `${complexName}_${dongName.replace(/\s+/g, '')}`;
+    runtimeDongAnchors[key] = {
+      lat: Number(Number(lat).toFixed(6)),
+      lng: Number(Number(lng).toFixed(6))
+    };
+    try {
+      const current = JSON.parse(localStorage.getItem(DONG_ANCHORS_STORAGE_KEY) || '{}');
+      current[key] = runtimeDongAnchors[key];
+      localStorage.setItem(DONG_ANCHORS_STORAGE_KEY, JSON.stringify(current));
+    } catch (_) {}
+  }
+
+  // 등록된 동 앵커 조회
+  function getDongAnchor(dongName = '108동', complexName = '도안수목토아파트') {
+    loadDongAnchors();
+    const key = `${complexName}_${dongName.replace(/\s+/g, '')}`;
+    if (runtimeDongAnchors[key]) {
+      return runtimeDongAnchors[key];
+    }
+    // 기본 테이블 폴백
+    const fallback = COMPLEX_ANCHORS[complexName]?.dongs?.[dongName];
+    if (fallback) {
+      return fallback;
+    }
+    return null;
+  }
+
+  // '108동 기준 좌측(서쪽) 2동' 114동 상대 좌표 계산 헬퍼
+  // 1동 간격: 서쪽으로 Δlng ≈ -0.00085°, 2동 간격: 서쪽으로 Δlng ≈ -0.00170°, Δlat ≈ -0.00030°
+  function get114DongFrom108DongAnchor(complexName = '도안수목토아파트') {
+    const anchor108 = getDongAnchor('108동', complexName) || { lat: 36.32040, lng: 127.34610 };
+    return {
+      lat: Number((anchor108.lat - 0.00030).toFixed(6)),
+      lng: Number((anchor108.lng - 0.00170).toFixed(6)),
+      anchorUsed: anchor108
+    };
+  }
+
+  // 두 좌표 간 실제 미터(m) 거리 계산 (하버사인 공식)
+  function haversineDistanceMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000; // 지구 반지름 (미터)
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLng = (lng2 - lng1) * (Math.PI / 180);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Number((R * c).toFixed(2));
+  }
+
+  // 30m 반경 기준 인접 동/배지/기준점 스캔 헬퍼
+  function scanNearbyWithinMeters(lat, lng, candidates = [], radiusMeters = 30) {
+    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return [];
+    const list = Array.isArray(candidates) ? candidates : [];
+    const nearby = [];
+
+    for (const item of list) {
+      const cLat = Number(item.lat ?? item.latitude);
+      const cLng = Number(item.lng ?? item.longitude);
+      if (!Number.isFinite(cLat) || !Number.isFinite(cLng)) continue;
+
+      const dist = haversineDistanceMeters(lat, lng, cLat, cLng);
+      if (dist <= radiusMeters) {
+        nearby.push({
+          item,
+          lat: cLat,
+          lng: cLng,
+          distanceMeters: dist
+        });
+      }
+    }
+
+    return nearby.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  }
+
+  // 30m 반경 내 배지 겹침 방지 미세 보정 (30m 스텝 시계방향 나선형 회피)
+  function adjustOverlapWith30mStep(lat, lng, existingBadges = [], stepMeters = 30) {
+    let currentLat = Number(lat);
+    let currentLng = Number(lng);
+    const maxAttempts = 8;
+    const stepLat = stepMeters / 111000; // 30m ≈ 0.000270°
+    const stepLng = stepMeters / 89400;  // 30m ≈ 0.000335° (위도 36.3도 기준)
+
+    // 시계방향 오프셋 벡터 (제자리, 북, 동, 남, 서, 북동, 남동, 남서, 북서)
+    const offsets = [
+      { dLat: 0, dLng: 0 },
+      { dLat: stepLat, dLng: 0 },
+      { dLat: 0, dLng: stepLng },
+      { dLat: -stepLat, dLng: 0 },
+      { dLat: 0, dLng: -stepLng },
+      { dLat: stepLat * 0.7, dLng: stepLng * 0.7 },
+      { dLat: -stepLat * 0.7, dLng: stepLng * 0.7 },
+      { dLat: -stepLat * 0.7, dLng: -stepLng * 0.7 },
+      { dLat: stepLat * 0.7, dLng: -stepLng * 0.7 }
+    ];
+
+    for (let i = 0; i < offsets.length; i++) {
+      const testLat = Number((currentLat + offsets[i].dLat).toFixed(6));
+      const testLng = Number((currentLng + offsets[i].dLng).toFixed(6));
+      const nearby = scanNearbyWithinMeters(testLat, testLng, existingBadges, stepMeters * 0.75);
+      if (nearby.length === 0) {
+        return { lat: testLat, lng: testLng, adjusted: i > 0 };
+      }
+    }
+
+    return { lat: currentLat, lng: currentLng, adjusted: false };
+  }
 
   function loadCustomCoords() {
     try {
@@ -76,7 +205,7 @@ const GeoBadgeResolver = (() => {
     } catch (_) {}
   }
 
-  // 문자열 해시 기반 미세 분산 좌표 생성(동 번호가 없거나 신규 동일 때 동일 주소는 항상 같은 위치에 고정)
+  // 문자열 해시 기반 미세 분산 좌표 생성
   function deterministicOffset(str, baseLat = 36.3204, baseLng = 127.3442) {
     let hash = 0;
     const target = String(str || 'default');
@@ -129,7 +258,7 @@ const GeoBadgeResolver = (() => {
       }
     }
 
-    // 동 번호 추출 (예: "114동", "101동", "제114동", "1602동" -> "114동")
+    // 동 번호 추출 (예: "114동", "108동", "101동", "1602동" -> "114동")
     let dong = '';
     const dongSource = `${prop.dong || ''} ${prop.dongHo || ''} ${prop.floor || ''} ${prop.title || ''} ${prop.location || ''} ${prop.address || ''}`;
     const dongMatch = dongSource.match(/(?:제\s*)?(\d{1,4})\s*동(?![가-힣])/);
@@ -148,34 +277,61 @@ const GeoBadgeResolver = (() => {
     };
   }
 
-  // 3. Kakao Geocoder(존재 시) -> 커스텀 캐시 -> 단지/동 테이블 -> 결정적 좌표 순으로 좌표 산출
-  async function resolveCoordinates(prop = {}) {
+  // 3. Kakao Geocoder(존재 시) -> 108동 앵커 상대 보정 -> 단지/동 테이블 -> 결정적 좌표 순 산출
+  async function resolveCoordinates(prop = {}, options = {}) {
     const parsed = parsePropertyLocation(prop);
     const customCoords = loadCustomCoords();
+    const existingBadges = options.existingBadges || [];
 
-    // 이미 유효한 위경도가 명시된 경우 그대로 반환 (단, 도안동 기본값 중심이 아니거나 상세 매칭이 필요한 경우 검토)
-    const existingLat = Number(prop.lat ?? prop.latitude);
-    const existingLng = Number(prop.lng ?? prop.longitude);
-    const isDefaultBase = (existingLat && existingLng && Math.abs(existingLat - 36.3204) < 0.0001 && Math.abs(existingLng - 127.3442) < 0.0001);
+    // [특수 보정 1]: 도안수목토아파트 114동인 경우 -> '108동 기준 좌측(서쪽) 2동' 앵커 보정 우선 적용
+    if (parsed.complexName === '도안수목토아파트' && parsed.dong === '114동') {
+      const relCoord = get114DongFrom108DongAnchor(parsed.complexName);
+      // 30m 반경 겹침 방지 스텝 적용
+      const adjusted = adjustOverlapWith30mStep(relCoord.lat, relCoord.lng, existingBadges, 30);
+      saveCustomCoord(parsed.lookupKey, adjusted);
+      return {
+        lat: adjusted.lat,
+        lng: adjusted.lng,
+        parsed,
+        source: '108dong_anchor_relative_west2',
+        anchorUsed: relCoord.anchorUsed
+      };
+    }
 
     // 단지 + 동 정확 매칭이 가능하면 최우선 건물 실측 좌표 반환
     const complexInfo = parsed.complexName ? COMPLEX_ANCHORS[parsed.complexName] : null;
     if (complexInfo && parsed.dong && complexInfo.dongs && complexInfo.dongs[parsed.dong]) {
+      const dongCoord = complexInfo.dongs[parsed.dong];
+      // 108동이면 앵커로 자동 등록
+      if (parsed.dong === '108동') {
+        registerDongAnchor('108동', dongCoord.lat, dongCoord.lng, parsed.complexName);
+      }
+      const adjusted = adjustOverlapWith30mStep(dongCoord.lat, dongCoord.lng, existingBadges, 30);
       return {
-        ...complexInfo.dongs[parsed.dong],
+        lat: adjusted.lat,
+        lng: adjusted.lng,
         parsed,
         source: 'complex_dong_table'
       };
     }
 
+    // 이미 유효한 위경도가 명시된 경우 그대로 반환 (단, 도안동 기본값 36.3204가 아닌 실제 고유 좌표)
+    const existingLat = Number(prop.lat ?? prop.latitude);
+    const existingLng = Number(prop.lng ?? prop.longitude);
+    const isDefaultBase = (existingLat && existingLng && Math.abs(existingLat - 36.3204) < 0.0001 && Math.abs(existingLng - 127.3442) < 0.0001);
+
     if (!isDefaultBase && Number.isFinite(existingLat) && Number.isFinite(existingLng) && existingLat !== 0 && existingLng !== 0) {
+      if (parsed.dong === '108동') {
+        registerDongAnchor('108동', existingLat, existingLng, parsed.complexName || '도안수목토아파트');
+      }
       return { lat: existingLat, lng: existingLng, parsed, source: 'explicit' };
     }
 
     // 로컬 캐시 확인
     if (parsed.lookupKey && customCoords[parsed.lookupKey]) {
+      const cached = customCoords[parsed.lookupKey];
       return {
-        ...customCoords[parsed.lookupKey],
+        ...cached,
         parsed,
         source: 'local_cache'
       };
@@ -212,8 +368,9 @@ const GeoBadgeResolver = (() => {
       });
 
       if (geocoded) {
-        saveCustomCoord(parsed.lookupKey, geocoded);
-        return { ...geocoded, parsed, source: 'kakao_geocoder' };
+        const adjusted = adjustOverlapWith30mStep(geocoded.lat, geocoded.lng, existingBadges, 30);
+        saveCustomCoord(parsed.lookupKey, adjusted);
+        return { ...adjusted, parsed, source: 'kakao_geocoder' };
       }
     }
 
@@ -222,14 +379,16 @@ const GeoBadgeResolver = (() => {
       const base = parsed.dong
         ? deterministicOffset(`${parsed.complexName}_${parsed.dong}`, complexInfo.center.lat, complexInfo.center.lng)
         : complexInfo.center;
-      saveCustomCoord(parsed.lookupKey, base);
-      return { ...base, parsed, source: 'complex_center_offset' };
+      const adjusted = adjustOverlapWith30mStep(base.lat, base.lng, existingBadges, 30);
+      saveCustomCoord(parsed.lookupKey, adjusted);
+      return { ...adjusted, parsed, source: 'complex_center_offset' };
     }
 
-    // 최종 폴백: 주소/제목 기반 결정적 좌표(항상 동일 위치 유지)
+    // 최종 폴백: 주소/제목 기반 결정적 좌표
     const fallback = deterministicOffset(parsed.rawText);
-    saveCustomCoord(parsed.lookupKey, fallback);
-    return { ...fallback, parsed, source: 'deterministic_fallback' };
+    const adjusted = adjustOverlapWith30mStep(fallback.lat, fallback.lng, existingBadges, 30);
+    saveCustomCoord(parsed.lookupKey, adjusted);
+    return { ...adjusted, parsed, source: 'deterministic_fallback' };
   }
 
   // 4. 매물 배열 전체에 좌표를 주입하고 지도/배지 렌더러와 동기화
@@ -237,8 +396,21 @@ const GeoBadgeResolver = (() => {
     const list = Array.isArray(properties) ? properties : [];
     const enriched = [];
 
+    // 1단계: 108동 앵커가 있는지 먼저 스캔하여 앵커 등록
     for (const item of list) {
-      const resolved = await resolveCoordinates(item);
+      const parsed = parsePropertyLocation(item);
+      if (parsed.dong === '108동') {
+        const eLat = Number(item.lat ?? item.latitude);
+        const eLng = Number(item.lng ?? item.longitude);
+        if (Number.isFinite(eLat) && Number.isFinite(eLng) && eLat !== 0 && eLng !== 0 && Math.abs(eLat - 36.3204) > 0.0001) {
+          registerDongAnchor('108동', eLat, eLng, parsed.complexName || '도안수목토아파트');
+        }
+      }
+    }
+
+    // 2단계: 전체 매물 좌표 순차 산출 및 30m 반경 겹침 방지 적용
+    for (const item of list) {
+      const resolved = await resolveCoordinates(item, { existingBadges: enriched });
       enriched.push({
         ...item,
         lat: resolved.lat,
@@ -265,7 +437,6 @@ const GeoBadgeResolver = (() => {
 
   // 5. 신규 매물 등록/저장/데이터 갱신 훅 자동 연결
   function installAutoHooks() {
-    // 저장 버튼이나 폼 제출 시 신규 매물 좌표 자동 부여
     document.addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
@@ -296,6 +467,12 @@ const GeoBadgeResolver = (() => {
     parsePropertyLocation,
     resolveCoordinates,
     enrichAndPositionBadges,
+    scanNearbyWithinMeters,
+    adjustOverlapWith30mStep,
+    haversineDistanceMeters,
+    registerDongAnchor,
+    getDongAnchor,
+    get114DongFrom108DongAnchor,
     COMPLEX_ANCHORS,
     COMPLEX_ALIASES
   };
