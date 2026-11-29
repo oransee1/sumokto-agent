@@ -1418,6 +1418,7 @@ const UI = {
     const optimized = await this.compressImage(dataUrl);
     this.currentGalleryImages.push(optimized);
     this.renderGallerySlots();
+    this.updateAutoFloorPlanPreview();
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
@@ -1425,6 +1426,7 @@ const UI = {
   removeGalleryImage(index) {
     this.currentGalleryImages.splice(index, 1);
     this.renderGallerySlots();
+    this.updateAutoFloorPlanPreview();
     this.showToast('매물 소개 이미지가 삭제되었습니다.');
   },
 
@@ -1581,7 +1583,7 @@ const UI = {
     window.open('floor.html', '_blank');
   },
 
-  // 평면타입 입력 시 평면도 자동 매칭 및 미리보기 업데이트 (없으면 흰색 배경만 표시)
+  // 평면타입 입력 시 평면도 자동 매칭 및 미리보기 업데이트 (공식 도면 또는 매물 대표 이미지 자동 마운트)
   updateAutoFloorPlanPreview() {
     const floorTypeInput = document.getElementById('propFloorType');
     let floorType = floorTypeInput ? floorTypeInput.value.trim() : '';
@@ -1604,8 +1606,10 @@ const UI = {
     const badge = document.getElementById('autoFloorPlanBadge');
     const linkBtn = document.getElementById('autoFloorPlanLinkBtn');
     const hoverGuide = document.getElementById('autoFloorPlanHoverGuide');
+    const hoverText = document.getElementById('autoFloorPlanHoverText');
     const autoBox = document.getElementById('autoFloorPlanBox');
     
+    // 1) 도안수목토 아파트 공식 세대 평면도가 매칭된 경우
     if (planImg) {
       if (previewImg) {
         previewImg.src = planImg;
@@ -1621,6 +1625,12 @@ const UI = {
       if (hoverGuide) {
         hoverGuide.classList.remove('hidden');
       }
+      if (hoverText) {
+        hoverText.innerHTML = `
+          <svg class="w-3.5 h-3.5 text-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+          평면안내 해당 타입으로 이동 (클릭)
+        `;
+      }
       if (autoBox) {
         autoBox.classList.add('cursor-pointer');
         autoBox.title = '클릭 시 평면안내 해당 타입으로 이동합니다';
@@ -1634,8 +1644,42 @@ const UI = {
         badge.className = 'text-[11px] text-emerald-400 bg-emerald-950/80 border border-emerald-700 px-2.5 py-0.5 rounded-full font-bold';
         badge.textContent = `✓ 도안수목토 ${label} 자동 인식 매칭됨`;
       }
-    } else {
-      // 평면도가 없는 경우: 이미지 숨김, 흰색 배경만 노출
+    } 
+    // 2) 공식 평면도가 없지만 매물 소개 이미지가 등록되어 있는 경우 -> 1번 대표 사진을 마운트에 자동 장착!
+    else if (this.currentGalleryImages && this.currentGalleryImages.length > 0) {
+      const mountedImg = this.currentGalleryImages[0];
+      if (previewImg) {
+        previewImg.src = mountedImg;
+        previewImg.classList.remove('hidden');
+        previewImg.style.display = 'block';
+      }
+      if (emptyBox) {
+        emptyBox.classList.add('hidden');
+      }
+      if (linkBtn) {
+        linkBtn.classList.add('hidden');
+      }
+      if (hoverGuide) {
+        hoverGuide.classList.remove('hidden');
+      }
+      if (hoverText) {
+        hoverText.innerHTML = `
+          <svg class="w-3.5 h-3.5 text-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          마운트 이미지 크게보기 (클릭)
+        `;
+      }
+      if (autoBox) {
+        autoBox.classList.add('cursor-pointer');
+        autoBox.title = '클릭 시 등록된 마운트 이미지를 크게 확인합니다';
+      }
+      if (hiddenInput) hiddenInput.value = mountedImg;
+      if (badge) {
+        badge.className = 'text-[11px] text-amber-300 bg-amber-950/80 border border-amber-700 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1';
+        badge.textContent = '★ 매물 사진 자동 마운트됨 (대표 사진 연동)';
+      }
+    } 
+    // 3) 공식 평면도도 없고 매물 이미지도 아직 없는 경우 (초기/빈 상태)
+    else {
       if (previewImg) {
         previewImg.src = '';
         previewImg.classList.add('hidden');
@@ -1658,13 +1702,36 @@ const UI = {
       if (badge) {
         badge.className = 'text-[11px] text-gray-400 bg-zinc-800 border border-gray-700 px-2.5 py-0.5 rounded-full font-bold';
         if (title && !isSuMokTo) {
-          badge.textContent = '해당 단지 평면도 없음 (흰색 배경)';
+          badge.textContent = '아래 사진 추가 시 자동 마운트';
         } else if (!detectedType) {
-          badge.textContent = '평면타입(A,B,C) 입력 시 자동 매칭';
+          badge.textContent = '평면타입(A,B,C) 또는 사진 추가 시 자동 마운트';
         } else {
-          badge.textContent = '등록된 평면도 없음 (흰색 배경)';
+          badge.textContent = '아래 사진 추가 시 자동 마운트';
         }
       }
+    }
+  },
+
+  // 평면도 마운트 박스 클릭 핸들러 (수목토 공식 평면도면 평면안내 이동, 매물 사진 마운트면 라이트박스 크게보기, 비어있으면 사진 추가)
+  handleFloorPlanBoxClick() {
+    const title = document.getElementById('propTitle') ? document.getElementById('propTitle').value : '';
+    const floorType = document.getElementById('propFloorType') ? document.getElementById('propFloorType').value : '';
+    const { isSuMokTo } = this.detectApartmentAndType(title, floorType);
+    const planImg = this.getFloorPlanImage(floorType, title);
+
+    if (planImg && isSuMokTo) {
+      this.goToFloorGuideFromForm();
+      return;
+    }
+
+    const mountedImg = (this.currentGalleryImages && this.currentGalleryImages.length > 0)
+      ? this.currentGalleryImages[0]
+      : (document.getElementById('propMapImageUrl') ? document.getElementById('propMapImageUrl').value.trim() : '');
+
+    if (mountedImg) {
+      this.openLightbox(mountedImg, `${title || '매물'} - 세대 평면도 / 대표 사진`);
+    } else {
+      this.triggerGalleryUpload();
     }
   },
 
@@ -2183,20 +2250,28 @@ const UI = {
             <div class="flex items-center justify-between mb-3">
               <h4 class="text-sm font-bold text-gold flex items-center gap-1.5">
                 <svg class="w-4 h-4 text-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                ${p.floorType ? `${p.floorType} 공식 세대 평면도` : '평면안내 공식 세대 평면도'}
+                ${(p.mapImageUrl.includes('Type-Plan') || (p.title && p.title.replace(/\s+/g,'').includes('수목토')))
+                  ? `${p.floorType ? `${p.floorType} 공식 세대 평면도` : '평면안내 공식 세대 평면도'}`
+                  : `${p.floorType ? `${p.floorType} 세대 평면도 (마운트)` : '세대 평면도 (마운트)'}`}
               </h4>
               <div>
-                <a href="${this.getFloorGuideUrl(p.title, p.floorType)}" target="_blank" class="text-[11px] text-yellow-400 hover:text-black hover:bg-yellow-400 bg-zinc-800 px-2.5 py-1 rounded-lg border border-yellow-500/50 transition-colors flex items-center gap-1 font-bold cursor-pointer shadow-sm">
-                  <span>평면안내 바로가기 ↗</span>
-                </a>
+                ${(p.mapImageUrl.includes('Type-Plan') || (p.title && p.title.replace(/\s+/g,'').includes('수목토'))) ? `
+                  <a href="${this.getFloorGuideUrl(p.title, p.floorType)}" target="_blank" class="text-[11px] text-yellow-400 hover:text-black hover:bg-yellow-400 bg-zinc-800 px-2.5 py-1 rounded-lg border border-yellow-500/50 transition-colors flex items-center gap-1 font-bold cursor-pointer shadow-sm">
+                    <span>평면안내 바로가기 ↗</span>
+                  </a>
+                ` : `
+                  <button type="button" onclick="UI.openLightbox('${p.mapImageUrl.replace(/'/g, "\\'")}', '${(p.title || '세대 평면도').replace(/'/g, "\\'")}')" class="text-[11px] text-amber-300 hover:text-black hover:bg-amber-400 bg-zinc-800 px-2.5 py-1 rounded-lg border border-amber-500/50 transition-colors flex items-center gap-1 font-bold cursor-pointer shadow-sm">
+                    <span>크게보기 🔍</span>
+                  </button>
+                `}
               </div>
             </div>
-            <div class="relative rounded-xl overflow-hidden border border-gray-700 bg-white p-4 group cursor-pointer" onclick="UI.goToFloorGuide('${(p.title || '').replace(/'/g, "\\'")}', '${(p.floorType || '').replace(/'/g, "\\'")}')" title="클릭 시 평면안내 해당 타입으로 이동합니다">
+            <div class="relative rounded-xl overflow-hidden border border-gray-700 bg-white p-4 group cursor-pointer" onclick="${(p.mapImageUrl.includes('Type-Plan') || (p.title && p.title.replace(/\s+/g,'').includes('수목토'))) ? `UI.goToFloorGuide('${(p.title || '').replace(/'/g, "\\'")}', '${(p.floorType || '').replace(/'/g, "\\'")}')` : `UI.openLightbox('${p.mapImageUrl.replace(/'/g, "\\'")}', '${(p.title || '세대 평면도').replace(/'/g, "\\'")}')`}" title="${(p.mapImageUrl.includes('Type-Plan') || (p.title && p.title.replace(/\s+/g,'').includes('수목토'))) ? '클릭 시 평면안내 해당 타입으로 이동합니다' : '클릭 시 평면도 이미지를 크게 확대합니다'}">
               <img src="${p.mapImageUrl}" alt="세대 평면도" class="w-full max-h-[462px] object-contain mx-auto group-hover:scale-105 transition-transform duration-300 drop-shadow">
               <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <span class="bg-black/90 text-gold text-xs px-4 py-2 rounded-full border border-gold/60 font-bold shadow-2xl flex items-center gap-1.5 transform group-hover:scale-105 transition-transform">
                   <svg class="w-4 h-4 text-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                  평면안내 해당 타입으로 이동 (클릭)
+                  ${(p.mapImageUrl.includes('Type-Plan') || (p.title && p.title.replace(/\s+/g,'').includes('수목토'))) ? '평면안내 해당 타입으로 이동 (클릭)' : '마운트 평면도 크게보기 (클릭)'}
                 </span>
               </div>
             </div>
@@ -2342,7 +2417,7 @@ const UI = {
       imageUrl: mainImageUrl, // 1~3장의 이미지 중 1번이 대표 이미지
       images: gallery.length > 0 ? gallery : [mainImageUrl],
       contact: document.getElementById('propContact').value.trim() || '042-546-4900',
-      mapImageUrl: autoPlanImg || document.getElementById('propMapImageUrl').value.trim() || ''
+      mapImageUrl: autoPlanImg || (document.getElementById('propMapImageUrl') ? document.getElementById('propMapImageUrl').value.trim() : '') || gallery[0] || ''
     };
 
     // 저장 및 실시간 GitHub 동기화 실행 함수
