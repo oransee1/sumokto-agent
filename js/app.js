@@ -1338,8 +1338,9 @@ const UI = {
     // 모달 바깥 배경(오버레이/백드롭) 클릭 시 창 닫기 공통 바인딩
     document.querySelectorAll('.modal-overlay').forEach(modal => {
       modal.addEventListener('click', (e) => {
-        // modal-content 내부 클릭이 아닌 모든 바깥 영역 클릭 시 모달 즉시 닫기
-        if (!e.target.closest('.modal-content')) {
+        // modal-content 바깥 순수 배경 클릭 시에만 모달 닫기
+        // (내부 요소가 동적으로 제거(detached)되면서 발생하는 예기치 않은 모달 닫힘 원천 차단)
+        if (e.target === modal || (document.body.contains(e.target) && !e.target.closest('.modal-content'))) {
           this.closeModal(modal.id);
         }
       });
@@ -1554,9 +1555,16 @@ const UI = {
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
-  // 매물 소개 이미지 1장 삭제
-  removeGalleryImage(index) {
-    this.currentGalleryImages.splice(index, 1);
+  // 매물 소개 이미지 1장 삭제 (이벤트 버블링 차단 및 모달 창 유지 보장)
+  removeGalleryImage(arg1, arg2) {
+    if (arg1 && typeof arg1.stopPropagation === 'function') {
+      arg1.stopPropagation();
+      arg1.preventDefault();
+    }
+    const index = (typeof arg1 === 'number') ? arg1 : arg2;
+    if (typeof index === 'number' && index >= 0 && index < this.currentGalleryImages.length) {
+      this.currentGalleryImages.splice(index, 1);
+    }
     this.renderGallerySlots();
     this.updateAutoFloorPlanPreview();
     this.showToast(`매물 소개 이미지가 삭제되었습니다. (${this.currentGalleryImages.length}/3장)`);
@@ -1593,8 +1601,8 @@ const UI = {
           <span class="absolute top-2 left-2 ${idx === 0 ? 'bg-gold text-black font-extrabold' : 'bg-black/85 text-gray-200 font-medium'} text-[10px] px-2 py-0.5 rounded-full border border-gold/40 shadow backdrop-blur-sm pointer-events-none">
             ${idx === 0 ? '★ 1번 (메인 대표)' : `${idx + 1}번 소개 사진`}
           </span>
-          <button type="button" onclick="UI.removeGalleryImage(${idx})" class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" title="사진 삭제">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          <button type="button" onclick="event.stopPropagation(); event.preventDefault(); UI.removeGalleryImage(event, ${idx})" class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" title="사진 삭제">
+            <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
       `;
