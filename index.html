@@ -1145,13 +1145,13 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261130_V3_FINAL"></script>
+    <script src="js/app.js?v=20261130_V4_FINAL"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261124_V7')
+                navigator.serviceWorker.register('/sw.js?v=20261130_V4_FINAL')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();
