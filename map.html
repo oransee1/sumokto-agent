@@ -1249,14 +1249,24 @@
                 modifiedMap = JSON.parse(localStorage.getItem('chebol_modified_properties') || '{}');
             } catch (e) {}
 
-            // 1순위: 로컬스토리지에 저장된 최신 매물 데이터 (관계자 수정/삭제 즉시 0초 반영)
+            // 1순위: 로컬스토리지에 저장된 최신 매물 데이터 (신규 추가 매물 포함 0초 반영)
             try {
                 const localData = localStorage.getItem('chebol_properties_data');
+                let parsed = [];
                 if (localData) {
-                    const parsed = JSON.parse(localData);
-                    if (Array.isArray(parsed) && parsed.length > 0) {
-                        loaded = parsed.filter(p => !deletedIds.includes(p.id));
+                    parsed = JSON.parse(localData) || [];
+                }
+                const addedData = localStorage.getItem('chebol_added_properties');
+                if (addedData) {
+                    const addedList = JSON.parse(addedData) || [];
+                    const existIds = new Set(parsed.map(p => p.id));
+                    const missing = addedList.filter(p => !existIds.has(p.id) && !deletedIds.includes(p.id));
+                    if (missing.length > 0) {
+                        parsed = [...missing, ...parsed];
                     }
+                }
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    loaded = parsed.filter(p => !deletedIds.includes(p.id));
                 }
             } catch (e) {
                 console.warn('LocalStorage load error:', e);

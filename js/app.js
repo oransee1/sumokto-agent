@@ -456,11 +456,18 @@ const GitHubSyncManager = {
 
       if (putRes.ok) {
         console.log('Successfully committed to GitHub repository via API');
+        if (typeof UI !== 'undefined' && UI.showToast) {
+          UI.showToast('✅ GitHub 저장소에 최신 매물이 성공적으로 동기화되었습니다!', 'success');
+        }
         return true;
       } else {
-        const errData = await putRes.json();
-        console.error('GitHub API error:', errData);
-        if (errData && errData.message && errData.message.includes('Bad credentials')) {
+        const errData = await putRes.json().catch(() => ({}));
+        console.error('GitHub API error:', putRes.status, errData);
+        if (putRes.status === 403 || (errData && errData.message && (errData.message.includes('Permission') || errData.message.includes('denied')))) {
+          if (typeof UI !== 'undefined' && UI.showToast) {
+            UI.showToast('⚠️ GitHub 저장소 쓰기 권한이 없는 계정의 토큰입니다. (매물은 로컬에 안전하게 영구 저장되어 새로고침 후에도 유지됩니다)', 'warning');
+          }
+        } else if (errData && errData.message && errData.message.includes('Bad credentials')) {
           localStorage.removeItem(this.KEY_GITHUB_TOKEN);
           const newToken = window.prompt('⚠️ 입력된 GitHub 토큰이 유효하지 않습니다.\n올바른 GitHub Personal Access Token(PAT)을 다시 입력해 주세요:');
           if (newToken && newToken.trim()) {
@@ -484,6 +491,7 @@ const PropertyManager = {
   KEY_PROPERTIES: 'chebol_properties_data',
   KEY_DELETED: 'chebol_deleted_property_ids',
   KEY_MODIFIED: 'chebol_modified_properties',
+  KEY_ADDED: 'chebol_added_properties',
   DATA_VERSION_KEY: 'chebol_properties_version',
   CURRENT_VERSION: '20261127_v100',
   properties: [],
@@ -506,11 +514,21 @@ const PropertyManager = {
     }
   },
 
+  getAddedProperties() {
+    try {
+      const raw = localStorage.getItem(this.KEY_ADDED);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  },
+
   init() {
     const version = localStorage.getItem(this.DATA_VERSION_KEY);
     let stored = localStorage.getItem(this.KEY_PROPERTIES);
     const deletedIds = this.getDeletedIds();
     const modifiedMap = this.getModifiedMap();
+    const addedProps = this.getAddedProperties();
 
     if (version !== this.CURRENT_VERSION) {
       // 캐시 버전이 변경된 경우 최신 데이터 강제 동기화 플래그 처리
@@ -533,40 +551,49 @@ const PropertyManager = {
           }
           return p;
         });
-
-        // 구버전 캐시 호환: images, mapImageUrl 및 floorType 보정
-        this.properties.forEach(p => {
-          if (!p.images || !Array.isArray(p.images) || p.images.length === 0) {
-            p.images = p.imageUrl ? [p.imageUrl] : [];
-          }
-          if (!p.floorType) {
-            if (p.title && p.title.includes('1502동')) p.floorType = 'D-Type';
-            else if (p.title && p.title.includes('101동')) p.floorType = 'A-Type';
-            else if (p.title && p.title.includes('108동')) p.floorType = 'C-Type';
-          }
-          // 도안수목토 및 아이파크 공식 평면도 매칭
-          if (p.title && p.title.includes('수목토')) {
-            const raw = (p.floorType || '').toUpperCase();
-            if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
-            else if (raw.includes('B')) p.mapImageUrl = 'images/B-Type-Plan03.png';
-            else if (raw.includes('C')) p.mapImageUrl = 'images/C-Type-Plan03.png';
-            else p.mapImageUrl = 'images/A-Type-Plan03.png';
-          } else if (p.title && p.title.includes('아이파크')) {
-            const raw = (p.floorType || '').toUpperCase();
-            if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
-            else p.mapImageUrl = '';
-          } else {
-            p.mapImageUrl = '';
-          }
-        });
       } catch (e) {
         this.properties = [...DEFAULT_PROPERTIES];
-        this.save();
       }
     } else {
       this.properties = [...DEFAULT_PROPERTIES];
-      this.save();
     }
+
+    // 신규 추가된 매물(addedProps) 누락 없이 최우선 병합 보존
+    if (addedProps.length > 0) {
+      const existingIds = new Set(this.properties.map(p => p.id));
+      const unmerged = addedProps.filter(p => !existingIds.has(p.id) && !deletedIds.includes(p.id));
+      if (unmerged.length > 0) {
+        this.properties = [...unmerged, ...this.properties];
+      }
+    }
+
+    // 구버전 캐시 호환: images, mapImageUrl 및 floorType 보정
+    this.properties.forEach(p => {
+      if (!p.images || !Array.isArray(p.images) || p.images.length === 0) {
+        p.images = p.imageUrl ? [p.imageUrl] : [];
+      }
+      if (!p.floorType) {
+        if (p.title && p.title.includes('1502동')) p.floorType = 'D-Type';
+        else if (p.title && p.title.includes('101동')) p.floorType = 'A-Type';
+        else if (p.title && p.title.includes('108동')) p.floorType = 'C-Type';
+      }
+      // 도안수목토 및 아이파크 공식 평면도 매칭
+      if (p.title && p.title.includes('수목토')) {
+        const raw = (p.floorType || '').toUpperCase();
+        if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
+        else if (raw.includes('B')) p.mapImageUrl = 'images/B-Type-Plan03.png';
+        else if (raw.includes('C')) p.mapImageUrl = 'images/C-Type-Plan03.png';
+        else p.mapImageUrl = 'images/A-Type-Plan03.png';
+      } else if (p.title && p.title.includes('아이파크')) {
+        const raw = (p.floorType || '').toUpperCase();
+        if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
+        else p.mapImageUrl = '';
+      } else {
+        p.mapImageUrl = '';
+      }
+    });
+
+    this.save();
 
     // 외부 접속 시 GitHub/서버 최신 매물 실시간 fetch (캐시 무효화 타임스탬프)
     this.fetchRemoteProperties();
@@ -576,12 +603,13 @@ const PropertyManager = {
     try {
       const deletedIds = this.getDeletedIds();
       const modifiedMap = this.getModifiedMap();
+      const addedProps = this.getAddedProperties();
 
       // 1순위: GitHub Raw URL (GitHub 커밋 즉시 0.1초 만에 전 세계 실시간 반영)
       const rawUrl = `https://raw.githubusercontent.com/oransee1/sumokto-agent/main/data/properties.json?t=${Date.now()}`;
       let res = await fetch(rawUrl, { cache: 'no-store' });
 
-      // 2순위: Vercel 정적 파일
+      // 2순위: Vercel/Netlify 정적 파일
       if (!res.ok) {
         res = await fetch(`data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
       }
@@ -599,13 +627,22 @@ const PropertyManager = {
             items = items.filter(p => !deletedIds.includes(p.id));
           }
 
-          // 핵심: 사용자가 로컬에서 수정한 매물(전화번호 등)은 원격 데이터가 무조건 덮어쓰지 못하도록 사용자 수정값을 최우선 병합!
+          // 핵심 1: 사용자가 로컬에서 수정한 매물(전화번호 등)은 원격 데이터가 무조건 덮어쓰지 못하도록 사용자 수정값을 최우선 병합!
           items = items.map(p => {
             if (modifiedMap[p.id]) {
               return { ...p, ...modifiedMap[p.id] };
             }
             return p;
           });
+
+          // 핵심 2: 사용자가 신규 등록한 매물(addedProps) 중 원격에 아직 반영되지 않은 신규 매물 무조건 최우선 병합 보존! (새로고침 시 증발 완벽 방어)
+          if (addedProps.length > 0) {
+            const remoteIds = new Set(items.map(p => p.id));
+            const uncommittedAdded = addedProps.filter(p => !remoteIds.has(p.id) && !deletedIds.includes(p.id));
+            if (uncommittedAdded.length > 0) {
+              items = [...uncommittedAdded, ...items];
+            }
+          }
 
           items.forEach(p => {
             if (!p.floorType) {
@@ -679,6 +716,14 @@ const PropertyManager = {
 
     this.properties.unshift(property);
     this.save();
+
+    // 신규 등록 매물 영구 보관 (원격 fetch 및 새로고침 시에도 절대 유실되지 않도록 보존)
+    try {
+      let added = this.getAddedProperties().filter(p => p.id !== property.id);
+      added.unshift(property);
+      localStorage.setItem(this.KEY_ADDED, JSON.stringify(added));
+    } catch (e) {}
+
     return property;
   },
 
@@ -687,6 +732,16 @@ const PropertyManager = {
     if (idx !== -1) {
       this.properties[idx] = { ...this.properties[idx], ...updatedData };
       this.save();
+
+      // 신규 추가 보관소에도 업데이트 반영
+      try {
+        let added = this.getAddedProperties();
+        const aIdx = added.findIndex(p => p.id === id);
+        if (aIdx !== -1) {
+          added[aIdx] = { ...added[aIdx], ...updatedData };
+          localStorage.setItem(this.KEY_ADDED, JSON.stringify(added));
+        }
+      } catch (e) {}
 
       // 사용자가 수정한 매물 데이터 영구 보관 (원격 fetch 및 새로고침 시 전화번호 등 수정값 100% 보존)
       try {
@@ -706,6 +761,12 @@ const PropertyManager = {
     if (idx !== -1) {
       this.properties.splice(idx, 1);
       this.save();
+
+      // 신규 추가 보관소에서도 삭제
+      try {
+        let added = this.getAddedProperties().filter(p => p.id !== id);
+        localStorage.setItem(this.KEY_ADDED, JSON.stringify(added));
+      } catch (e) {}
 
       // 삭제된 매물 ID 영구 기록 (새로고침 및 원격 동기화 시 부활 방지)
       try {
@@ -1171,13 +1232,24 @@ const UI = {
       });
     }
 
-    // 14-1. GitHub 실시간 연동 토큰 저장
+    // 14-1. GitHub 실시간 연동 토큰 저장 및 즉시 동기화
     const saveGithubTokenBtn = document.getElementById('saveGithubTokenBtn');
     if (saveGithubTokenBtn) {
-      saveGithubTokenBtn.addEventListener('click', () => {
-        const token = document.getElementById('githubTokenInput').value;
+      saveGithubTokenBtn.addEventListener('click', async () => {
+        const tokenInput = document.getElementById('githubTokenInput');
+        const token = tokenInput ? tokenInput.value.trim() : '';
+        if (!token) {
+          this.showToast('GitHub Personal Access Token(PAT)을 입력해 주세요.', 'error');
+          return;
+        }
         GitHubSyncManager.setToken(token);
-        this.showToast('GitHub 연동 토큰이 저장되었습니다. 이제 매물 저장 시 실시간 업로드됩니다.');
+        this.showToast('GitHub 토큰이 저장되었습니다. 현재 매물 데이터를 GitHub에 동기화합니다...', 'info');
+
+        // 토큰 저장 즉시 현재 매물 데이터를 GitHub에 실시간 업로드 시도
+        const success = await GitHubSyncManager.sync(PropertyManager.getAll());
+        if (success) {
+          this.showToast('✅ GitHub 저장소에 최신 매물이 성공적으로 동기화되었습니다!', 'success');
+        }
       });
     }
 
