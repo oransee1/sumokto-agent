@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v56 - 모달 창 밖 휠 시 뒤쪽 웹페이지 스크롤 완전 차단)
-const CACHE_NAME = 'sumokto-chebol-v56';
+// 도안수목토 재벌부동산 PWA Service Worker (v57 - 매물 카드 이미지 호버 스타일 기본 상시 적용)
+const CACHE_NAME = 'sumokto-chebol-v57';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

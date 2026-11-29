@@ -2119,7 +2119,7 @@ const UI = {
             <img src="${mainThumb}" 
                  onerror="this.src='https://placehold.co/800x600/222222/D4AF37?text=Real+Estate'"
                  alt="${p.title}" 
-                 class="w-full h-full object-contain p-1 transform group-hover:scale-105 transition-transform duration-500">
+                 class="w-full h-full object-contain p-1 transform scale-105 group-hover:scale-108 transition-transform duration-500 drop-shadow-sm">
             <div class="absolute top-4 left-4 flex gap-2">
               <span class="${dealBadgeColor} text-xs font-bold px-3 py-1 rounded-full border shadow-md">
                 ${p.dealType}
@@ -2230,7 +2230,7 @@ const UI = {
             <img src="${mainThumb}" 
                  onerror="this.src='https://placehold.co/800x600/222222/D4AF37?text=Real+Estate'"
                  alt="${p.title}" 
-                 class="w-full h-full object-contain p-1 transform group-hover:scale-105 transition-transform duration-500">
+                 class="w-full h-full object-contain p-1 transform scale-105 group-hover:scale-108 transition-transform duration-500 drop-shadow-sm">
             <div class="absolute top-4 left-4 flex gap-2">
               <span class="${dealBadgeColor} text-xs font-bold px-3 py-1 rounded-full border shadow-md">
                 ${p.dealType}
