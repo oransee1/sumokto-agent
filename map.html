@@ -329,9 +329,11 @@
             <div class="relative min-w-[120px] sm:min-w-[150px] max-w-[200px] flex-1 hidden md:block">
                 <input type="text" id="mapSearchInput" placeholder="단지명, 동, 매물 검색" 
                        class="w-full bg-zinc-900 border border-zinc-700/80 rounded-full pl-8 pr-3 py-1.5 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-carrot focus:ring-1 focus:ring-carrot transition-all">
-                <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
+                <button type="button" id="mapSearchBtn" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-carrot transition-colors cursor-pointer" title="검색">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </button>
             </div>
 
             <!-- 매물 전용 필터 래퍼 (모바일 숨김, PC에서만 노출) -->
@@ -2247,6 +2249,21 @@
                 doanTradeKeys.add(cleanComplexName(c.displayName));
             });
 
+            // 검색창으로 이동한 단지가 현재 화면 bounds 안에 있다면 POI 목록에 최우선 보장 추가
+            if (lastSearchedPlace) {
+                const searchLatLng = new kakao.maps.LatLng(lastSearchedPlace.lat, lastSearchedPlace.lng);
+                if (bounds.contain(searchLatLng)) {
+                    const normSearch = cleanComplexName(lastSearchedPlace.place_name);
+                    const exists = detectedPois.some(p => {
+                        const np = cleanComplexName(p.place_name);
+                        return np === normSearch || np.includes(normSearch) || normSearch.includes(np);
+                    });
+                    if (!exists) {
+                        detectedPois.unshift(lastSearchedPlace);
+                    }
+                }
+            }
+
             // 화면에 렌더링할 단지 후보군 수집
             const rawCandidates = [];
             const matchedTradeKeys = new Set();
@@ -3658,18 +3675,131 @@
             setDealTypeFilter('ALL');
         }
 
+        // 단지 검색 위치 상태 보관
+        let lastSearchedPlace = null;
+
+        // 상단 검색창 검색 실행 함수 (Enter 키 또는 돋보기 버튼)
+        function handleMapSearchSubmit() {
+            const searchInput = document.getElementById('mapSearchInput');
+            if (!searchInput) return;
+            const query = (searchInput.value || '').trim();
+            if (!query) return;
+
+            // 1. 좌측 매물 목록 필터링 즉시 적용
+            applyFilters();
+
+            if (!window.kakao || !kakao.maps || !map) return;
+
+            // 2. 카카오 장소 검색으로 아파트/장소 위치 탐색
+            if (kakao.maps.services && kakao.maps.services.Places) {
+                const places = new kakao.maps.services.Places();
+                places.keywordSearch(query, function(result, status) {
+                    if (status === kakao.maps.services.Status.OK && Array.isArray(result) && result.length > 0) {
+                        // 부대시설·동 제외 우선, 없으면 첫 번째 결과
+                        const filtered = result.filter(item => {
+                            const name = item.place_name || '';
+                            const isFacility = /관리사무소|입주자대표|충전소|atm|정문|후문|상가|어린이집|경로당|주차장|노인정/i.test(name);
+                            const isDong = /\s*\d+동(?:\s|$|\b)/.test(name) || /^\d+동$/.test(name.trim());
+                            return !isFacility && !isDong;
+                        });
+                        const best = (filtered.length > 0) ? filtered[0] : result[0];
+                        navigateMapToSearchedPlace(query, best);
+                    } else {
+                        // Places 검색 실패 시 주소 검색(Geocoder) 2차 폴백
+                        fallbackAddressSearch(query);
+                    }
+                });
+            } else {
+                fallbackAddressSearch(query);
+            }
+        }
+
+        // 주소 검색 2차 폴백
+        function fallbackAddressSearch(query) {
+            if (geocoder && typeof geocoder.addressSearch === 'function') {
+                geocoder.addressSearch(query, function(addrResult, addrStatus) {
+                    if (addrStatus === kakao.maps.services.Status.OK && Array.isArray(addrResult) && addrResult.length > 0) {
+                        const best = addrResult[0];
+                        navigateMapToSearchedPlace(query, {
+                            place_name: query,
+                            y: best.y,
+                            x: best.x,
+                            address_name: best.address_name || query
+                        });
+                    } else {
+                        // 장소/주소 모두 없는데 등록 매물이 있는 경우 첫 번째 매물로 이동
+                        if (filteredProperties && filteredProperties.length > 0 && typeof focusProperty === 'function') {
+                            focusProperty(filteredProperties[0].id, false);
+                        }
+                    }
+                });
+            } else {
+                if (filteredProperties && filteredProperties.length > 0 && typeof focusProperty === 'function') {
+                    focusProperty(filteredProperties[0].id, false);
+                }
+            }
+        }
+
+        // 검색된 장소로 지도 이동 및 주변 시세 배지 즉시 갱신
+        function navigateMapToSearchedPlace(query, place) {
+            const lat = parseFloat(place.y);
+            const lng = parseFloat(place.x);
+            if (isNaN(lat) || isNaN(lng)) return;
+
+            const targetLatLng = new kakao.maps.LatLng(lat, lng);
+            console.log(`[SearchApt] 검색어: "${query}" -> 이동 좌표: (${lat}, ${lng})`);
+
+            lastSearchedPlace = {
+                place_name: place.place_name || query,
+                lat: lat,
+                lng: lng,
+                address: place.address_name || place.road_address_name || '',
+                category: place.category_name || '아파트'
+            };
+
+            const curLevel = map.getLevel();
+            if (curLevel > 4 || curLevel < 2) {
+                map.setLevel(3);
+            }
+
+            const curCenter = map.getCenter();
+            if (curCenter) {
+                const dist = getDistanceMeters(curCenter.getLat(), curCenter.getLng(), lat, lng);
+                if (dist > 3000) {
+                    map.setCenter(targetLatLng);
+                } else {
+                    map.panTo(targetLatLng);
+                }
+            } else {
+                map.setCenter(targetLatLng);
+            }
+
+            // 이동 즉시 주변 시세 배지 갱신 (기존 debounce 대기 없이 즉시 실행)
+            setTimeout(function() {
+                if (typeof autoDetectAndRenderApartmentBadges === 'function') {
+                    autoDetectAndRenderApartmentBadges();
+                }
+            }, 100);
+        }
+
         function initFilterEvents() {
             const searchInput = document.getElementById('mapSearchInput');
             if (searchInput) {
                 searchInput.addEventListener('input', debounce(applyFilters, 250));
                 searchInput.addEventListener('keydown', function(e) {
                     if (e.key === 'Enter') {
-                        applyFilters();
-                        // 첫 번째 매물로 이동
-                        if (filteredProperties.length > 0) {
-                            focusProperty(filteredProperties[0].id, false);
-                        }
+                        if (e.isComposing) return; // 한글 IME 조합 중 중복 실행 방지
+                        e.preventDefault();
+                        handleMapSearchSubmit();
                     }
+                });
+            }
+
+            const searchBtn = document.getElementById('mapSearchBtn');
+            if (searchBtn) {
+                searchBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    handleMapSearchSubmit();
                 });
             }
 
