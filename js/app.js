@@ -1560,7 +1560,7 @@ const UI = {
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
-  // 매물 소개 이미지 1장 삭제 (이벤트 버블링 차단 및 모달 창 유지 완전 보장)
+  // 매물 소개 이미지 1장 삭제 (이벤트 버블링 차단 및 1번째 슬롯/모달 창 완전 보존)
   removeGalleryImage(arg1, arg2) {
     if (arg1 && typeof arg1.stopPropagation === 'function') {
       arg1.stopPropagation();
@@ -1571,31 +1571,34 @@ const UI = {
       this.currentGalleryImages.splice(index, 1);
     }
 
-    // [핵심]: 이미지 삭제 중 모달 닫힘 차단 플래그 즉시 활성화
+    // [핵심 1]: 이미지 삭제 중 모달 닫힘 원천 차단 플래그 활성화
     this._suppressPropertyModalClose = true;
 
-    // DOM 업데이트를 이벤트 루프 다음 틱으로 안전하게 지연 (클릭 이벤트 중 DOM detach 충돌 완전 방지)
+    // [핵심 2]: 1번째 슬롯 및 전체 썸네일 그리드 즉각 재렌더링 (1번째 슬롯이 삭제되지 않고 제자리에 즉시 유지)
+    this.renderGallerySlots();
+    this.updateAutoFloorPlanPreview();
+
+    // [핵심 3]: 신규 매물 등록 모달 열림 상태 명시적 유지 보장
+    const modal = document.getElementById('propertyFormModal');
+    if (modal) {
+      modal.classList.remove('modal-hidden');
+      modal.style.display = 'flex';
+      document.body.classList.add('overflow-hidden');
+    }
+
+    // 비동기 클릭/버블링 이벤트 종료 후 플래그 안전 해제 (400ms 동안 모달 닫힘 완전 차단)
     setTimeout(() => {
-      this.renderGallerySlots();
-      this.updateAutoFloorPlanPreview();
-
-      // 신규 매물 등록 모달 열림 상태 강제 유지
-      const modal = document.getElementById('propertyFormModal');
-      if (modal) {
+      this._suppressPropertyModalClose = false;
+      if (modal && modal.classList.contains('modal-hidden')) {
         modal.classList.remove('modal-hidden');
-        document.body.classList.add('overflow-hidden');
+        modal.style.display = 'flex';
       }
-
-      // 이벤트 버블링 사이클 종료 후 보호 해제
-      setTimeout(() => {
-        this._suppressPropertyModalClose = false;
-      }, 350);
-    }, 0);
+    }, 400);
 
     this.showToast(`매물 소개 이미지가 삭제되었습니다. (${this.currentGalleryImages.length}/3장)`);
   },
 
-  // 매물 소개 1~3장 슬롯 렌더링 (도면/사진 상·하·좌·우 무잘림 object-contain 적용)
+  // 매물 소개 1~3장 슬롯 렌더링 (1번째 썸네일 슬롯 영구 보존 및 도면/사진 상·하·좌·우 무잘림 object-contain 적용)
   renderGallerySlots() {
     const grid = document.getElementById('galleryGrid');
     const badge = document.getElementById('galleryCountBadge');
@@ -1618,7 +1621,7 @@ const UI = {
 
     let html = '';
 
-    // 1) 등록된 이미지 카드들 (object-contain + p-1.5 패딩으로 상·하·좌·우 100% 무잘림 보장)
+    // 1) 등록된 이미지 카드들 렌더링 (object-contain + p-1.5 패딩으로 상·하·좌·우 100% 무잘림 보장)
     this.currentGalleryImages.forEach((img, idx) => {
       html += `
         <div class="relative aspect-video rounded-xl overflow-hidden border ${idx === 0 ? 'border-gold shadow-[0_0_12px_rgba(212,175,55,0.3)]' : 'border-gray-700'} bg-zinc-950 flex items-center justify-center p-1.5 group">
@@ -1637,8 +1640,20 @@ const UI = {
       `;
     });
 
-    // 2) 3장 미만일 때 추가 슬롯 버튼 노출
-    if (count < 3) {
+    // 2) 이미지가 0개일 때: 1번째 대표 썸네일 입력창(슬롯)을 골드 테두리로 영구 보존 노출
+    if (count === 0) {
+      html += `
+        <div onclick="UI.triggerGalleryUpload()" class="relative aspect-video rounded-xl border-2 border-dashed border-gold/70 hover:border-gold bg-gold/5 hover:bg-gold/10 flex flex-col items-center justify-center cursor-pointer p-3 text-center transition-all group shadow-sm">
+          <span class="absolute top-2 left-2 bg-gold/20 text-gold text-[10px] px-2 py-0.5 rounded-full border border-gold/40 font-bold pointer-events-none">★ 1번 (메인 대표)</span>
+          <div class="w-9 h-9 rounded-full bg-gold/15 text-gold flex items-center justify-center mb-1.5 group-hover:scale-110 transition-transform">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+          </div>
+          <span class="text-xs font-bold text-gray-200 group-hover:text-gold transition-colors">1번 대표 사진 추가</span>
+          <span class="text-[10px] text-gray-400 mt-0.5">클릭 또는 <strong>Ctrl + V</strong></span>
+        </div>
+      `;
+    } else if (count < 3) {
+      // 3) 이미지가 1장 또는 2장 등록되어 있을 때: 다음 순번 추가 슬롯 노출
       html += `
         <div onclick="UI.triggerGalleryUpload()" class="aspect-video rounded-xl border-2 border-dashed border-gray-600 hover:border-gold hover:bg-gold/5 flex flex-col items-center justify-center cursor-pointer p-3 text-center transition-all group">
           <div class="w-9 h-9 rounded-full bg-gold/15 text-gold flex items-center justify-center mb-1.5 group-hover:scale-110 transition-transform">
@@ -2848,6 +2863,7 @@ const UI = {
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.classList.remove('modal-hidden');
+      modal.style.display = 'flex';
       document.body.classList.add('overflow-hidden');
     }
   },
@@ -2860,6 +2876,7 @@ const UI = {
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.classList.add('modal-hidden');
+      modal.style.display = 'none';
       document.body.classList.remove('overflow-hidden');
     }
   },
