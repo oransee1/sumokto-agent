@@ -1335,14 +1335,19 @@ const UI = {
       });
     });
 
-    // 모달 바깥 배경(오버레이/백드롭) 클릭 시 창 닫기 공통 바인딩
+    // 모달 바깥 배경(오버레이/백드롭) 클릭 시 창 닫기 공통 바인딩 (순수 오버레이 배경 클릭 시에만 닫기)
     document.querySelectorAll('.modal-overlay').forEach(modal => {
       modal.addEventListener('click', (e) => {
-        // modal-content 바깥 순수 배경 클릭 시에만 모달 닫기
-        // (내부 요소가 동적으로 제거(detached)되면서 발생하는 예기치 않은 모달 닫힘 원천 차단)
-        if (e.target === modal || (document.body.contains(e.target) && !e.target.closest('.modal-content'))) {
+        if (e.target === modal) {
           this.closeModal(modal.id);
         }
+      });
+    });
+
+    // 모든 모달 내부 컨텐츠 클릭 시 상위 오버레이로의 이벤트 버블링 원천 차단
+    document.querySelectorAll('.modal-content').forEach(content => {
+      content.addEventListener('click', (e) => {
+        e.stopPropagation();
       });
     });
 
@@ -1555,7 +1560,7 @@ const UI = {
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
-  // 매물 소개 이미지 1장 삭제 (이벤트 버블링 차단 및 모달 창 유지 보장)
+  // 매물 소개 이미지 1장 삭제 (이벤트 버블링 차단 및 모달 창 유지 완전 보장)
   removeGalleryImage(arg1, arg2) {
     if (arg1 && typeof arg1.stopPropagation === 'function') {
       arg1.stopPropagation();
@@ -1565,8 +1570,28 @@ const UI = {
     if (typeof index === 'number' && index >= 0 && index < this.currentGalleryImages.length) {
       this.currentGalleryImages.splice(index, 1);
     }
-    this.renderGallerySlots();
-    this.updateAutoFloorPlanPreview();
+
+    // [핵심]: 이미지 삭제 중 모달 닫힘 차단 플래그 즉시 활성화
+    this._suppressPropertyModalClose = true;
+
+    // DOM 업데이트를 이벤트 루프 다음 틱으로 안전하게 지연 (클릭 이벤트 중 DOM detach 충돌 완전 방지)
+    setTimeout(() => {
+      this.renderGallerySlots();
+      this.updateAutoFloorPlanPreview();
+
+      // 신규 매물 등록 모달 열림 상태 강제 유지
+      const modal = document.getElementById('propertyFormModal');
+      if (modal) {
+        modal.classList.remove('modal-hidden');
+        document.body.classList.add('overflow-hidden');
+      }
+
+      // 이벤트 버블링 사이클 종료 후 보호 해제
+      setTimeout(() => {
+        this._suppressPropertyModalClose = false;
+      }, 350);
+    }, 0);
+
     this.showToast(`매물 소개 이미지가 삭제되었습니다. (${this.currentGalleryImages.length}/3장)`);
   },
 
@@ -1601,7 +1626,11 @@ const UI = {
           <span class="absolute top-2 left-2 ${idx === 0 ? 'bg-gold text-black font-extrabold' : 'bg-black/85 text-gray-200 font-medium'} text-[10px] px-2 py-0.5 rounded-full border border-gold/40 shadow backdrop-blur-sm pointer-events-none">
             ${idx === 0 ? '★ 1번 (메인 대표)' : `${idx + 1}번 소개 사진`}
           </span>
-          <button type="button" onclick="event.stopPropagation(); event.preventDefault(); UI.removeGalleryImage(event, ${idx})" class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" title="사진 삭제">
+          <button type="button" 
+                  onmousedown="event.stopPropagation();"
+                  onclick="event.stopPropagation(); event.preventDefault(); UI.removeGalleryImage(event, ${idx})" 
+                  class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" 
+                  title="사진 삭제">
             <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
@@ -2824,6 +2853,10 @@ const UI = {
   },
 
   closeModal(modalId) {
+    // 이미지 삭제 동작 중 신규 매물 등록 모달 오작동 닫힘 원천 차단
+    if (modalId === 'propertyFormModal' && this._suppressPropertyModalClose) {
+      return;
+    }
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.classList.add('modal-hidden');
