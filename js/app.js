@@ -1550,6 +1550,7 @@ const UI = {
     const optimized = await this.compressImage(dataUrl);
     this.currentGalleryImages.push(optimized);
     this.renderGallerySlots();
+    this.updateAutoFloorPlanPreview();
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
@@ -1557,10 +1558,11 @@ const UI = {
   removeGalleryImage(index) {
     this.currentGalleryImages.splice(index, 1);
     this.renderGallerySlots();
-    this.showToast('매물 소개 이미지가 삭제되었습니다.');
+    this.updateAutoFloorPlanPreview();
+    this.showToast(`매물 소개 이미지가 삭제되었습니다. (${this.currentGalleryImages.length}/3장)`);
   },
 
-  // 매물 소개 1~3장 슬롯 렌더링
+  // 매물 소개 1~3장 슬롯 렌더링 (도면/사진 상·하·좌·우 무잘림 object-contain 적용)
   renderGallerySlots() {
     const grid = document.getElementById('galleryGrid');
     const badge = document.getElementById('galleryCountBadge');
@@ -1583,15 +1585,15 @@ const UI = {
 
     let html = '';
 
-    // 1) 등록된 이미지 카드들
+    // 1) 등록된 이미지 카드들 (object-contain + p-1.5 패딩으로 상·하·좌·우 100% 무잘림 보장)
     this.currentGalleryImages.forEach((img, idx) => {
       html += `
-        <div class="relative aspect-video rounded-xl overflow-hidden border ${idx === 0 ? 'border-gold shadow-[0_0_12px_rgba(212,175,55,0.3)]' : 'border-gray-700'} bg-black group">
-          <img src="${img}" alt="매물 소개 이미지 ${idx + 1}" class="w-full h-full object-cover">
-          <span class="absolute top-2 left-2 ${idx === 0 ? 'bg-gold text-black font-extrabold' : 'bg-black/85 text-gray-200 font-medium'} text-[10px] px-2 py-0.5 rounded-full border border-gold/40 shadow backdrop-blur-sm">
+        <div class="relative aspect-video rounded-xl overflow-hidden border ${idx === 0 ? 'border-gold shadow-[0_0_12px_rgba(212,175,55,0.3)]' : 'border-gray-700'} bg-zinc-950 flex items-center justify-center p-1.5 group">
+          <img src="${img}" alt="매물 소개 이미지 ${idx + 1}" class="max-w-full max-h-full w-auto h-auto object-contain mx-auto my-auto drop-shadow-sm group-hover:scale-105 transition-transform duration-200">
+          <span class="absolute top-2 left-2 ${idx === 0 ? 'bg-gold text-black font-extrabold' : 'bg-black/85 text-gray-200 font-medium'} text-[10px] px-2 py-0.5 rounded-full border border-gold/40 shadow backdrop-blur-sm pointer-events-none">
             ${idx === 0 ? '★ 1번 (메인 대표)' : `${idx + 1}번 소개 사진`}
           </span>
-          <button type="button" onclick="UI.removeGalleryImage(${idx})" class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow" title="사진 삭제">
+          <button type="button" onclick="UI.removeGalleryImage(${idx})" class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" title="사진 삭제">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
@@ -2033,11 +2035,11 @@ const UI = {
     return `
       <div class="property-card bg-dark-card rounded-2xl overflow-hidden border border-dark-border hover:border-gold/60 transition-all duration-300 group flex flex-col justify-between cursor-pointer shadow-lg hover:shadow-2xl" onclick="UI.showPropertyDetail('${p.id}')">
         <div>
-          <div class="relative aspect-16-9 w-full overflow-hidden">
+          <div class="relative aspect-16-9 w-full overflow-hidden bg-zinc-950 flex items-center justify-center">
             <img src="${mainThumb}" 
                  onerror="this.src='https://placehold.co/800x600/222222/D4AF37?text=Real+Estate'"
                  alt="${p.title}" 
-                 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-500">
+                 class="w-full h-full object-contain p-1 transform group-hover:scale-105 transition-transform duration-500">
             <div class="absolute top-4 left-4 flex gap-2">
               <span class="${dealBadgeColor} text-xs font-bold px-3 py-1 rounded-full border shadow-md">
                 ${p.dealType}
@@ -2144,11 +2146,11 @@ const UI = {
     return `
       <div class="property-card bg-dark-card rounded-2xl overflow-hidden border border-dark-border group flex flex-col justify-between">
         <div>
-          <div class="relative aspect-16-9 w-full overflow-hidden cursor-pointer" onclick="UI.showPropertyDetail('${p.id}')">
+          <div class="relative aspect-16-9 w-full overflow-hidden cursor-pointer bg-zinc-950 flex items-center justify-center" onclick="UI.showPropertyDetail('${p.id}')">
             <img src="${mainThumb}" 
                  onerror="this.src='https://placehold.co/800x600/222222/D4AF37?text=Real+Estate'"
                  alt="${p.title}" 
-                 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-500">
+                 class="w-full h-full object-contain p-1 transform group-hover:scale-105 transition-transform duration-500">
             <div class="absolute top-4 left-4 flex gap-2">
               <span class="${dealBadgeColor} text-xs font-bold px-3 py-1 rounded-full border shadow-md">
                 ${p.dealType}
@@ -2266,8 +2268,8 @@ const UI = {
     modalBody.innerHTML = `
       <div class="space-y-6">
         <div class="space-y-3">
-          <div class="relative aspect-16-9 w-full rounded-2xl overflow-hidden border border-dark-border bg-black shadow-2xl">
-            <img id="detailMainViewImg" src="${initialMain}" alt="${p.title}" class="w-full h-full object-cover transition-all duration-300">
+          <div class="relative aspect-16-9 w-full rounded-2xl overflow-hidden border border-dark-border bg-zinc-950 shadow-2xl flex items-center justify-center p-2">
+            <img id="detailMainViewImg" src="${initialMain}" alt="${p.title}" class="max-w-full max-h-full w-auto h-auto object-contain transition-all duration-300 drop-shadow-md">
             <div class="absolute top-4 left-4 flex gap-2">
               <span class="bg-gold text-black text-xs font-bold px-3 py-1 rounded-full shadow">${p.dealType}</span>
               <span class="bg-black/80 text-white text-xs px-3 py-1 rounded-full border border-gray-700">${p.type} / ${p.subType}</span>
@@ -2283,8 +2285,8 @@ const UI = {
             <div class="grid grid-cols-3 gap-2 sm:gap-3">
               ${images.map((img, idx) => `
                 <div onclick="document.getElementById('detailMainViewImg').src='${img}'; const badge=document.getElementById('detailImageIndexBadge'); if(badge) badge.textContent='${idx + 1} / ${images.length}'; document.querySelectorAll('.detail-thumb-slot').forEach(el=>el.classList.remove('border-gold', 'ring-2', 'ring-gold')); this.classList.add('border-gold', 'ring-2', 'ring-gold');" 
-                     class="detail-thumb-slot ${idx === 0 ? 'border-gold ring-2 ring-gold' : 'border-dark-border'} relative aspect-video rounded-xl overflow-hidden border cursor-pointer hover:border-gold transition-all bg-black group">
-                  <img src="${img}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                     class="detail-thumb-slot ${idx === 0 ? 'border-gold ring-2 ring-gold' : 'border-dark-border'} relative aspect-video rounded-xl overflow-hidden border cursor-pointer hover:border-gold transition-all bg-zinc-950 flex items-center justify-center p-1 group">
+                  <img src="${img}" class="max-w-full max-h-full w-auto h-auto object-contain group-hover:scale-105 transition-transform duration-300">
                   <span class="absolute bottom-1 left-1.5 bg-black/85 text-white text-[10px] px-2 py-0.5 rounded font-bold backdrop-blur-sm border border-gray-700">
                     ${idx === 0 ? '★ 대표' : `${idx + 1}번`}
                   </span>
@@ -2453,7 +2455,8 @@ const UI = {
     const editId = document.getElementById('propertyFormId').value;
     const gallery = [...this.currentGalleryImages];
     const defaultImg = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
-    const mainImageUrl = gallery[0] || defaultImg;
+    // 갤러리에 이미지가 있을 경우 1번을 대표 이미지로 사용, 비워둔 채 수정하는 경우 기본 이미지 강제 재주입 방지
+    const mainImageUrl = gallery.length > 0 ? gallery[0] : (editId ? '' : defaultImg);
 
     // 면적 단위(㎡) 스마트 자동 보정
     let areaVal = document.getElementById('propArea').value.trim();
@@ -2499,7 +2502,7 @@ const UI = {
       description: document.getElementById('propDescription').value.trim(),
       featured: document.getElementById('propFeatured').checked ? 'Y' : 'N',
       imageUrl: mainImageUrl, // 1~3장의 이미지 중 1번이 대표 이미지
-      images: gallery.length > 0 ? gallery : [mainImageUrl],
+      images: gallery.length > 0 ? gallery : (mainImageUrl ? [mainImageUrl] : []),
       contact: document.getElementById('propContact').value.trim() || '042-546-4900',
       mapImageUrl: autoPlanImg || document.getElementById('propMapImageUrl').value.trim() || ''
     };

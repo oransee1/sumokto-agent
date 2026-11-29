@@ -465,9 +465,9 @@
 
                 <!-- 스크롤 콘텐츠 -->
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
-                    <!-- 갤러리 슬라이더 -->
-                    <div id="deskGalleryBox" class="relative w-full aspect-[16/10] bg-black/60 rounded-2xl overflow-hidden border border-zinc-800 select-none shadow-inner">
-                        <img id="deskMainImg" src="" alt="매물 이미지" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='images/view_2k.jpg';">
+                    <!-- 갤러리 슬라이더 (도면/사진 상·하·좌·우 무잘림 object-contain 적용) -->
+                    <div id="deskGalleryBox" class="relative w-full aspect-[16/10] bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800 select-none shadow-inner flex items-center justify-center p-2">
+                        <img id="deskMainImg" src="" alt="매물 이미지" class="max-w-full max-h-full w-auto h-auto object-contain drop-shadow" onerror="this.onerror=null;this.src='images/view_2k.jpg';">
                         <button type="button" onclick="slideDeskImg(-1)" id="deskPrevBtn" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center backdrop-blur-xs transition-all">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
                         </button>
@@ -655,9 +655,9 @@
 
                 <!-- 상세 스크롤 콘텐츠 -->
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-3.5 space-y-3.5 pb-6">
-                    <!-- 사진 슬라이더 -->
-                    <div id="mobGalleryBox" class="relative w-full aspect-[16/10] bg-black/50 rounded-xl overflow-hidden border border-zinc-800 select-none">
-                        <img id="mobMainImg" src="" alt="매물 이미지" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='images/view_2k.jpg';">
+                    <!-- 사진 슬라이더 (도면/사진 상·하·좌·우 무잘림 object-contain 적용) -->
+                    <div id="mobGalleryBox" class="relative w-full aspect-[16/10] bg-zinc-950 rounded-xl overflow-hidden border border-zinc-800 select-none flex items-center justify-center p-2">
+                        <img id="mobMainImg" src="" alt="매물 이미지" class="max-w-full max-h-full w-auto h-auto object-contain drop-shadow" onerror="this.onerror=null;this.src='images/view_2k.jpg';">
                         <button type="button" onclick="slideMobImg(-1)" id="mobPrevBtn" class="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
                         </button>
@@ -831,6 +831,7 @@
             '아이파크_1509': { lat: 36.32250, lng: 127.34400 },
             '아이파크_1510': { lat: 36.32270, lng: 127.34500 },
             '아이파크_1512': { lat: 36.32160, lng: 127.34460 },
+            '아이파크_1602': { lat: 36.32160, lng: 127.34460 },
 
             // 도안수목토아파트 (1단지)
             '수목토_101': { lat: 36.32040, lng: 127.34705 },
@@ -846,6 +847,7 @@
             '수목토_111': { lat: 36.32050, lng: 127.34510 },
             '수목토_112': { lat: 36.31970, lng: 127.34490 },
             '수목토_113': { lat: 36.31780, lng: 127.34460 },
+            '수목토_114': { lat: 36.31880, lng: 127.34440 },
             '수목토_115': { lat: 36.31970, lng: 127.34410 },
             '수목토_116': { lat: 36.31870, lng: 127.34410 },
             '수목토_117': { lat: 36.31770, lng: 127.34390 }
@@ -1335,18 +1337,20 @@
 
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
+            const combinedText = ((p.title || '') + ' ' + (p.floor || '') + ' ' + (p.location || '') + ' ' + (p.description || '')).trim();
             const fullText = ((p.title || '') + ' ' + (p.location || '')).trim();
             const addr = (p.location || '').trim();
 
             // 1. 단지 구분 및 동별 정밀 좌표 매핑 (도안수목토, 도안아이파크 동별 건물 실측 좌표 우선 보장)
             let complexKey = '';
-            if (fullText.includes('아이파크')) {
+            if (combinedText.includes('아이파크')) {
                 complexKey = '아이파크';
-            } else if (fullText.includes('수목토')) {
+            } else if (combinedText.includes('수목토')) {
                 complexKey = '수목토';
             }
 
-            const dongMatch = (p.title || '').match(/(\d+)동/);
+            // 매물명, 층수/동, 주소 필드 전체에서 동 번호 정밀 추출 (예: 114동, 108동, 101동, 1602동)
+            const dongMatch = combinedText.match(/(\d{3,4})\s*동/) || combinedText.match(/(\d+)\s*동/);
             const dongStr = dongMatch ? dongMatch[1] : '';
 
             if (complexKey && dongStr) {
@@ -1354,6 +1358,16 @@
                 if (DONG_PRESET_COORDS[dongCoordKey]) {
                     p.lat = DONG_PRESET_COORDS[dongCoordKey].lat;
                     p.lng = DONG_PRESET_COORDS[dongCoordKey].lng;
+                    if (callback) callback(p);
+                    return;
+                } else {
+                    // 미등록 동이라도 단지 중심(호갱노노 시세 배지)과 겹치지 않도록 동 번호 기반 정밀 오프셋 분산 배치
+                    const baseCoord = PRESET_COORDS[complexKey] || { lat: 36.3204, lng: 127.3442 };
+                    const dongNum = parseInt(dongStr, 10) || 1;
+                    const angle = ((dongNum * 57) % 360) * (Math.PI / 180);
+                    const radius = 0.0006 + ((dongNum % 5) * 0.00015); // 약 40~80m 분산
+                    p.lat = baseCoord.lat + Math.sin(angle) * radius;
+                    p.lng = baseCoord.lng + Math.cos(angle) * (radius * 1.2);
                     if (callback) callback(p);
                     return;
                 }
@@ -2581,8 +2595,11 @@
                 });
                 propertyMarkers.push(marker);
 
-                // 당근부동산 스타일 커스텀 가격 오버레이 HTML 구성
+                // 당근부동산 스타일 커스텀 가격 오버레이 HTML 구성 (동 정보 포함하여 지도 배지 가시성 극대화)
                 const shortPrice = formatShortPrice(p.priceNumber, p.price);
+                const pCombinedDong = `${p.title || ''} ${p.floor || ''} ${p.location || ''}`;
+                const pDongMatch = pCombinedDong.match(/(\d{3,4})\s*동/) || pCombinedDong.match(/(\d+)\s*동/);
+                const pDongLabel = pDongMatch ? `${pDongMatch[1]}동` : (p.dealType || '매매');
                 
                 // 거래유형별 테마 색상 (매매: 당근주황, 전세: 블루, 월세: 에메랄드)
                 let badgeBg = 'from-[#FF6F0F] to-[#E85000]';
@@ -2599,8 +2616,8 @@
                 overlayContent.className = 'custom-price-marker cursor-pointer select-none group transition-transform duration-200 hover:scale-110';
                 overlayContent.id = 'marker-' + p.id;
                 overlayContent.innerHTML = `
-                    <div class="bg-gradient-to-r ${badgeBg} text-white px-2.5 py-1.2 rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.5)] border-2 border-white flex items-center gap-1">
-                        <span class="text-[10px] font-semibold opacity-90">${p.dealType || '매매'}</span>
+                    <div class="bg-gradient-to-r ${badgeBg} text-white px-2.5 py-1.2 rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.5)] border-2 border-white flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold opacity-90">${pDongLabel}</span>
                         <span class="text-xs font-black tracking-tight">${shortPrice}</span>
                     </div>
                     <div class="w-0 h-0 border-x-4 border-x-transparent border-t-[5px] mx-auto" style="border-top-color: ${arrowColor}"></div>
@@ -2727,9 +2744,9 @@
                 cardsHtml += `
                     <div id="card-${p.id}" onclick="focusProperty('${p.id}', true)" 
                          class="property-card bg-zinc-900/90 hover:bg-zinc-850 border border-zinc-800/90 hover:border-carrot/80 rounded-2xl p-3 cursor-pointer transition-all duration-200 flex gap-3 group relative shadow-md">
-                        <!-- 썸네일 (당근 스타일 정방형/4:3 비율) -->
-                        <div class="w-24 h-24 sm:w-28 sm:h-24 rounded-xl overflow-hidden bg-black/40 shrink-0 relative">
-                            <img src="${img}" alt="${p.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.src='https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=400&q=80'">
+                        <!-- 썸네일 (당근 스타일 정방형/4:3 비율, 상·하·좌·우 무잘림 object-contain) -->
+                        <div class="w-24 h-24 sm:w-28 sm:h-24 rounded-xl overflow-hidden bg-zinc-950 shrink-0 relative flex items-center justify-center p-1">
+                            <img src="${img}" alt="${p.title}" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" onerror="this.src='https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=400&q=80'">
                             <span class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold rounded-md ${dealBadgeClass} shadow">
                                 ${p.dealType || '매매'}
                             </span>
