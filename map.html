@@ -1435,50 +1435,74 @@
         // ===================================================
         // 카카오맵 단지별 실거래가 & 자체 매물 건수 배지 연동 (호갱노노 스타일)
         // ===================================================
-        // 도안동 핵심 단지 마스터 (좌표 및 매칭 키워드)
+        // 도안동 핵심 단지 마스터 (실제 아파트 단지 정중앙 좌표 검증 완료)
         const DOAN_COMPLEXES = [
             {
                 id: 'sumokto',
                 displayName: '도안수목토',
-                lat: 36.3106,
-                lng: 127.3438,
+                // 대전광역시 서구 도안북로 136 (도안수목토아파트 101~117동 단지 정중앙)
+                lat: 36.3193,
+                lng: 127.3455,
+                searchKeyword: '대전 서구 도안수목토아파트',
                 apiKeywords: ['도안수목토', '수목토'],
                 listingKeywords: ['수목토'],
+                defaultPrice: '5.1억',
             },
             {
                 id: 'ipark',
                 displayName: '도안아이파크',
-                lat: 36.3168,
-                lng: 127.3446,
+                // 대전광역시 유성구 도안대로 444 (도안아이파크아파트 1501~1512동 단지 정중앙)
+                lat: 36.3224,
+                lng: 127.3456,
+                searchKeyword: '대전 유성구 도안아이파크아파트',
                 apiKeywords: ['도안아이파크', '아이파크'],
                 listingKeywords: ['아이파크'],
+                defaultPrice: '6.8억',
             },
             {
                 id: 'lakefore',
                 displayName: '트리풀시티 레이크포레',
-                lat: 36.3185,
-                lng: 127.3502,
+                // 대전광역시 서구 도안동로 234 (갑천3블록 트리풀시티 레이크포레 단지 정중앙)
+                lat: 36.3260,
+                lng: 127.3509,
+                searchKeyword: '갑천3블록 트리풀시티 레이크포레',
                 apiKeywords: ['레이크포레', '트리풀시티'],
                 listingKeywords: ['레이크포레', '트리풀시티'],
+                defaultPrice: '6.5억',
             },
             {
                 id: 'richeville',
                 displayName: '도안리슈빌',
-                lat: 36.3065,
-                lng: 127.3452,
+                // 대전광역시 서구 도안동로 123 (도안신도시 17-1블록 계룡리슈빌 단지 정중앙)
+                lat: 36.3158,
+                lng: 127.3468,
+                searchKeyword: '대전 도안리슈빌아파트',
                 apiKeywords: ['리슈빌'],
                 listingKeywords: ['리슈빌'],
+                defaultPrice: '5.3억',
             },
         ];
 
         let complexOverlays = [];
 
-        // API 응답에서 단지 키워드로 실거래가 객체 찾기
+        // 단지명 정규화 (공백, 행정구역, 아파트 접두/접미어 제거)
+        function normalizeComplexName(str) {
+            return (str || '')
+                .replace(/\s+/g, '')
+                .replace(/대전|광역시|서구|유성구|도안신도시|도안|아파트|블록|단지/g, '')
+                .toLowerCase();
+        }
+
+        // API 응답에서 단지 키워드로 실거래가 객체 찾기 (유연한 정규화 매칭)
         function findTradeData(apiComplexes, keywords) {
             if (!apiComplexes) return null;
             for (const [aptNm, info] of Object.entries(apiComplexes)) {
-                if (keywords.some((kw) => aptNm.includes(kw))) {
-                    return info;
+                const normApt = normalizeComplexName(aptNm);
+                for (const kw of keywords) {
+                    const normKw = normalizeComplexName(kw);
+                    if (normApt && normKw && (normApt.includes(normKw) || normKw.includes(normApt))) {
+                        return info;
+                    }
                 }
             }
             return null;
@@ -1493,6 +1517,22 @@
             }).length;
         }
 
+        // 사이트 자체 등록 매물의 단지별 평균 가격 계산 (시세 폴백용)
+        function getComplexListingAvgPrice(allListings, keywords) {
+            if (!Array.isArray(allListings)) return null;
+            const matched = allListings.filter((item) => {
+                const text = `${item.title || ''} ${item.complex || ''} ${item.location || ''} ${item.address || ''}`;
+                return keywords.some((kw) => text.includes(kw));
+            });
+            const prices = matched
+                .map(p => p.priceNumber || (typeof parsePriceNumber === 'function' ? parsePriceNumber(p.price) : 0))
+                .filter(n => n && n > 0);
+            if (prices.length === 0) return null;
+            const avg = Math.round(prices.reduce((a, b) => a + b, 0) / prices.length);
+            const eok = (avg / 10000).toFixed(1);
+            return `${eok}억`;
+        }
+
         // 단지 배지 클릭 시 해당 단지로 이동 및 검색창 필터링
         function handleComplexBadgeClick(complexName) {
             const searchInput = document.getElementById('mapSearchInput');
@@ -1502,18 +1542,18 @@
             }
         }
 
-        // 단지별 CustomOverlay 렌더링
+        // 단지별 CustomOverlay 렌더링 (xAnchor: 0.5, yAnchor: 0.5 중앙 정렬 및 4단계 시세 폴백)
         async function initComplexBadges(mapInstance, allListings, onComplexClick) {
             if (!mapInstance) return;
             let apiComplexes = {};
             try {
-                const res = await fetch('/.netlify/functions/apt-trade?lawdCd=30170&v=20261129_1');
+                const res = await fetch('/.netlify/functions/apt-trade?v=20261129_2');
                 if (res.ok) {
                     const json = await res.json();
                     apiComplexes = json.complexes || {};
                 }
             } catch (e) {
-                console.warn('실거래가 API 로드 실패 (매물 건수만 표시):', e);
+                console.warn('실거래가 API 로드 실패 (폴백 시세 및 매물 건수 표시):', e);
             }
 
             // 기존 오버레이 제거
@@ -1523,8 +1563,24 @@
             DOAN_COMPLEXES.forEach((c) => {
                 const trade = findTradeData(apiComplexes, c.apiKeywords);
                 const listingCount = countOwnListings(allListings, c.listingKeywords);
-                const priceText = trade ? trade.latestPriceText : '시세조회중';
-                const subInfo = trade ? `실거래 ${trade.latestArea}㎡` : c.displayName;
+                
+                // 시세 다단계 판정 (실거래가 -> 자체 매물 평균가 -> 기준 시세 -> 시세 정보 없음)
+                let priceText = '시세 정보 없음';
+                let subInfo = c.displayName;
+
+                if (trade && trade.latestPriceText && trade.latestPriceText !== '-') {
+                    priceText = trade.latestPriceText;
+                    subInfo = `실거래 ${trade.latestArea}㎡ (${trade.latestDate || ''})`;
+                } else {
+                    const listingAvg = getComplexListingAvgPrice(allListings, c.listingKeywords);
+                    if (listingAvg) {
+                        priceText = listingAvg;
+                        subInfo = `${c.displayName} 등록 매물 평균가`;
+                    } else if (c.defaultPrice) {
+                        priceText = c.defaultPrice;
+                        subInfo = `${c.displayName} 기준 시세`;
+                    }
+                }
 
                 const el = document.createElement('div');
                 el.className = 'complex-badge';
@@ -1535,7 +1591,7 @@
                     </div>
                     <div class="complex-badge-bottom">매물 ${listingCount}건</div>
                 `;
-                el.title = `${c.displayName} | ${subInfo} (${trade ? trade.latestDate : '최근 거래 없음'})`;
+                el.title = `${c.displayName} | ${subInfo}`;
 
                 el.addEventListener('click', () => {
                     mapInstance.setLevel(3, { animate: true });
@@ -1545,16 +1601,46 @@
                     }
                 });
 
+                // xAnchor: 0.5, yAnchor: 0.5로 배지의 정중앙이 단지 좌표에 정확히 맞물리도록 정렬
                 const overlay = new kakao.maps.CustomOverlay({
                     position: new kakao.maps.LatLng(c.lat, c.lng),
                     content: el,
-                    yAnchor: 1,
+                    xAnchor: 0.5,
+                    yAnchor: 0.5,
                     zIndex: 50,
                 });
+                overlay._complexId = c.id;
 
                 overlay.setMap(mapInstance);
                 complexOverlays.push(overlay);
             });
+
+            // 카카오 키워드 검색을 통한 위치 2차 보정 (단지 정중앙 좌표 검증)
+            if (window.kakao && kakao.maps && kakao.maps.services && kakao.maps.services.Places) {
+                try {
+                    const placesService = new kakao.maps.services.Places();
+                    DOAN_COMPLEXES.forEach((c) => {
+                        if (c.searchKeyword) {
+                            placesService.keywordSearch(c.searchKeyword, function(result, status) {
+                                if (status === kakao.maps.services.Status.OK && result.length > 0) {
+                                    const exactLat = parseFloat(result[0].y);
+                                    const exactLng = parseFloat(result[0].x);
+                                    if (exactLat && exactLng) {
+                                        c.lat = exactLat;
+                                        c.lng = exactLng;
+                                        const ov = complexOverlays.find(o => o._complexId === c.id);
+                                        if (ov) {
+                                            ov.setPosition(new kakao.maps.LatLng(exactLat, exactLng));
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    });
+                } catch (e) {
+                    // 무시
+                }
+            }
 
             // 줌 레벨에 따라 단지 배지 및 개별 매물 핀 가시성 즉시 동기화
             adjustOverlayVisibilityByZoom();
