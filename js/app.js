@@ -837,6 +837,15 @@ const PropertyManager = {
           localStorage.setItem(this.KEY_MODIFIED, JSON.stringify(modifiedMap));
         }
 
+        // 지도 커스텀 지정 좌표 보관소(sumokto_custom_geo_coords_v1)에서도 동시 삭제
+        try {
+          const customCoords = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+          if (customCoords[id]) {
+            delete customCoords[id];
+            localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customCoords));
+          }
+        } catch (_) {}
+
         const deletedIds = this.getDeletedIds();
         if (!deletedIds.includes(id)) {
           deletedIds.push(id);

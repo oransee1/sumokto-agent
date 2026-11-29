@@ -281,6 +281,13 @@
             text-align: center;
             border-top: 1px solid rgba(255, 255, 255, 0.1);
         }
+        /* 지도 클릭 핀 지정 및 편집이동 활성 상태 스타일 */
+        body.map-pinning-active #map {
+            cursor: crosshair !important;
+        }
+        body.map-pinning-active .custom-price-marker {
+            pointer-events: none !important;
+        }
     </style>
 </head>
 <body class="bg-dark-bg text-white h-screen flex flex-col select-none">
@@ -452,6 +459,10 @@
                         <span id="deskDetailId" class="text-[10px] text-gray-400 font-mono hidden sm:inline">PROP-000000</span>
                     </div>
                     <div class="flex items-center gap-1.5">
+                        <!-- [지도에 체크] 버튼 (관계자 전용 지도 배지 위치 고정) -->
+                        <button type="button" onclick="startPinOnMap()" title="지도 위 클릭하여 배지 위치 지정/고정 (관계자 전용)" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 text-xs font-bold transition-all shadow-sm">
+                            <span>📍 지도에 체크</span>
+                        </button>
                         <!-- 공유 버튼 -->
                         <button type="button" onclick="shareCurrentProperty()" title="매물 링크 복사" class="w-7 h-7 rounded-full bg-zinc-800/80 hover:bg-zinc-700 text-gray-300 hover:text-white flex items-center justify-center transition-colors">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
@@ -646,6 +657,10 @@
                         <span>매물 목록</span>
                     </button>
                     <div class="flex items-center gap-1.5">
+                        <!-- [지도에 체크] 버튼 (관계자 전용 지도 배지 위치 고정) -->
+                        <button type="button" onclick="startPinOnMap()" title="지도 위 클릭하여 배지 위치 지정/고정 (관계자 전용)" class="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-bold border border-amber-500/40 transition-all">
+                            <span>📍 지도에 체크</span>
+                        </button>
                         <span id="mobDetailDealBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-carrot text-white">매매</span>
                         <button type="button" onclick="closeDetailPanel()" class="w-6 h-6 rounded-full bg-zinc-800 text-gray-300 flex items-center justify-center">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -721,11 +736,47 @@
 
     </main>
 
+    <!-- [관계자 모드 인증 모달]: '지도에 체크' 및 '편집이동' 접근 제어 -->
+    <div id="adminLoginModal" class="hidden fixed inset-0 z-[100000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#18181b] border border-zinc-700/80 rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">🔐</span>
+                    <h3 class="text-base font-black text-white">관계자 모드 인증</h3>
+                </div>
+                <button type="button" onclick="closeAdminLoginModal()" class="w-7 h-7 rounded-full bg-zinc-800 hover:bg-zinc-700 text-gray-400 hover:text-white flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <p class="text-xs text-gray-400 leading-relaxed">
+                배지 위치 지정('지도에 체크') 및 이동 편집은 <strong>관계자 전용</strong> 기능입니다. 관계자 계정 정보를 입력해주세요.
+            </p>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-400 mb-1">아이디</label>
+                    <input type="text" id="mapAdminId" value="admin" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-carrot">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-400 mb-1">비밀번호</label>
+                    <input type="password" id="mapAdminPw" placeholder="비밀번호 입력 (기본: 1234)" onkeydown="if(event.key==='Enter') submitMapAdminLogin()" class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-carrot">
+                </div>
+            </div>
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="closeAdminLoginModal()" class="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gray-300 font-bold text-xs transition-colors">
+                    취소
+                </button>
+                <button type="button" onclick="submitMapAdminLogin()" class="flex-1 py-2.5 rounded-xl bg-carrot hover:bg-orange-600 text-white font-black text-xs shadow-lg shadow-carrot/30 transition-all">
+                    인증 확인
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- =================================================== -->
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V10_114DONG_PERFECT_FIX"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V11_PIN_AND_MOVE"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1159,6 +1210,23 @@
                 ]
             });
 
+            // 지도 마우스 좌클릭 이벤트 (우클릭 메뉴 닫기 및 '지도에 체크' / '편집이동' 클릭 좌표 즉시 저장)
+            kakao.maps.event.addListener(map, 'click', function(mouseEvent) {
+                closeBadgeContextMenu();
+                if (activePinPropId || activeMovePropId) {
+                    const targetId = activePinPropId || activeMovePropId;
+                    const isMove = !!activeMovePropId;
+                    const lat = mouseEvent.latLng.getLat();
+                    const lng = mouseEvent.latLng.getLng();
+
+                    savePropertyCoordinates(targetId, lat, lng);
+                    cancelMapAction();
+
+                    showBlinkingPoint(lat, lng);
+                    showToast(isMove ? '✅ 배지가 새 위치로 이동되어 즉시 저장되었습니다.' : '✅ 매물 위치가 지도에 고정 저장되었습니다.', 'success');
+                }
+            });
+
             // 지도 드래그/줌 변경 완료 시 (idle 이벤트) 실시간 동기화
             kakao.maps.event.addListener(map, 'idle', function() {
                 updateVisibleProperties();
@@ -1331,14 +1399,33 @@
 
         // 탭 간 실시간 동기화: index.html(관계자 모드)에서 매물 삭제/수정 시 map.html도 즉시 갱신
         window.addEventListener('storage', function(e) {
-            if (e.key === 'chebol_properties_data' || e.key === 'chebol_properties_last_deleted' || e.key === 'chebol_deleted_property_ids' || e.key === 'chebol_properties_last_updated' || e.key === 'chebol_modified_properties') {
+            if (e.key === 'chebol_properties_data' || e.key === 'chebol_properties_last_deleted' || e.key === 'chebol_deleted_property_ids' || e.key === 'chebol_properties_last_updated' || e.key === 'chebol_modified_properties' || e.key === 'sumokto_custom_geo_coords_v1') {
                 console.log('실시간 매물 변경 감지: 지도 및 매물 목록 즉시 갱신');
+                if (e.key === 'chebol_properties_last_deleted') {
+                    try {
+                        const delData = JSON.parse(e.newValue || '{}');
+                        if (delData && delData.id) {
+                            removePropertyMarkerFromMap(delData.id);
+                        }
+                    } catch (err) {}
+                }
                 loadAllProperties();
             }
         });
 
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
+            // [최우선 0순위: 관리자가 '지도에 체크' 또는 '편집이동'으로 고정한 커스텀 좌표 확인]
+            try {
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                if (p.id && customs[p.id] && Number.isFinite(Number(customs[p.id].lat)) && Number.isFinite(Number(customs[p.id].lng))) {
+                    p.lat = Number(customs[p.id].lat);
+                    p.lng = Number(customs[p.id].lng);
+                    if (callback) callback(p);
+                    return;
+                }
+            } catch (e) {}
+
             const titleAndFloor = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
             // [도안수목토 114동 절대 방어]: 도안아이파크 상단 이탈을 원천 차단하고 도안수목토 114동 실측 건물 풋프린트로 100% 고정
             if (titleAndFloor.includes('수목토') && titleAndFloor.includes('114동')) {
@@ -1389,13 +1476,8 @@
                     if (callback) callback(p);
                     return;
                 } else {
-                    // 미등록 동이라도 단지 중심(호갱노노 시세 배지)과 겹치지 않도록 동 번호 기반 정밀 오프셋 분산 배치
-                    const baseCoord = PRESET_COORDS[complexKey] || { lat: 36.3204, lng: 127.3442 };
-                    const dongNum = parseInt(dongStr, 10) || 1;
-                    const angle = ((dongNum * 57) % 360) * (Math.PI / 180);
-                    const radius = 0.0006 + ((dongNum % 5) * 0.00015); // 약 40~80m 분산
-                    p.lat = baseCoord.lat + Math.sin(angle) * radius;
-                    p.lng = baseCoord.lng + Math.cos(angle) * (radius * 1.2);
+                    // [수정]: 자동 좌표 추측/임의 30m~80m 오프셋 임의 분산 배치 전면 배제
+                    // 관리자가 매물 정보 창 상단 '지도에 체크'로 직접 지정할 수 있도록 임의 오프셋 생성 중단
                     if (callback) callback(p);
                     return;
                 }
@@ -1479,11 +1561,10 @@
                     break;
                 }
             }
-            if (!matched) {
-                matched = { lat: 36.3204, lng: 127.3442 };
+            if (matched) {
+                p.lat = matched.lat;
+                p.lng = matched.lng;
             }
-            p.lat = matched.lat;
-            p.lng = matched.lng;
         }
 
         // 단지명 및 실제 동/호수, 카카오 Geocoder 기반 정밀 건물 중심 좌표 매핑
@@ -2632,7 +2713,13 @@
             );
 
             filteredProperties.forEach(p => {
-                const latlng = new kakao.maps.LatLng(p.lat, p.lng);
+                const lat = Number(p.lat);
+                const lng = Number(p.lng);
+                // 좌표가 없거나 0이거나 유효하지 않은 경우 임의 배지를 지도에 표시하지 않음 (상세 패널 '지도에 체크'로 지정)
+                if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) {
+                    return;
+                }
+                const latlng = new kakao.maps.LatLng(lat, lng);
 
                 // 클러스터러용 보이지 않는 마커 생성
                 const marker = new kakao.maps.Marker({
@@ -2673,6 +2760,13 @@
                 overlayContent.addEventListener('click', function(e) {
                     e.stopPropagation();
                     focusProperty(p.id, true);
+                });
+
+                // 마커 마우스 우클릭 시 '편집이동' 컨텍스트 메뉴 오픈 (관계자 전용 위치 변경/저장)
+                overlayContent.addEventListener('contextmenu', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showBadgeContextMenu(e, p.id);
                 });
 
                 const overlay = new kakao.maps.CustomOverlay({
@@ -3422,6 +3516,7 @@
         // 7. 당근부동산 스타일 상세 정보 패널 열기 (PC: 좌측 매물 목록 우측 지도 위 플로팅 / 모바일: 바텀시트)
         function openDetailPanel(p) {
             if (!p) return;
+            activePropertyId = p.id;
 
             // [PC 당근 스타일 플로팅 상세 패널 데이터 채우기]
             const deskDetail = document.getElementById('desktopDetailPanel');
@@ -3723,6 +3818,404 @@
             } else {
                 prompt('아래 매물 링크를 복사해주세요:', shareUrl);
             }
+        }
+
+        // =========================================================================
+        // [신규 기능]: 지도에 체크 위치 고정, 배지 우클릭 편집이동 및 매물 삭제 시 배지 동시 삭제
+        // =========================================================================
+        let activePinPropId = null;
+        let activeMovePropId = null;
+        let pendingAdminAuthCallback = null;
+
+        // 모던 플로팅 토스트 알림 헬퍼
+        function showToast(msg, type = 'info') {
+            let container = document.getElementById('mapToastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'mapToastContainer';
+                container.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[100000] flex flex-col items-center gap-2 pointer-events-none select-none';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            const bgClass = type === 'success' ? 'bg-emerald-600/95 text-white border-emerald-400' :
+                            type === 'error' ? 'bg-red-600/95 text-white border-red-400' :
+                            'bg-zinc-900/95 text-white border-zinc-700';
+            toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-[0_8px_25px_rgba(0,0,0,0.7)] border text-xs font-bold pointer-events-auto transition-all duration-300 transform translate-y-3 opacity-0`;
+            toast.textContent = msg;
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-3', 'opacity-0');
+            });
+            setTimeout(() => {
+                toast.classList.add('translate-y-3', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // 관계자 로그인 인증 상태 확인
+        function isAuthorizedAdmin() {
+            try {
+                const sess = sessionStorage.getItem('chebol_current_user') || localStorage.getItem('chebol_current_user');
+                if (sess) {
+                    const u = JSON.parse(sess);
+                    if (u && (u.id || u.role)) return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        // 관계자 모드 인증 모달 열기
+        function openAdminLoginModal(onSuccessCallback) {
+            pendingAdminAuthCallback = typeof onSuccessCallback === 'function' ? onSuccessCallback : null;
+            const modal = document.getElementById('adminLoginModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                const pwInput = document.getElementById('mapAdminPw');
+                if (pwInput) {
+                    pwInput.value = '';
+                    setTimeout(() => pwInput.focus(), 100);
+                }
+            }
+        }
+
+        // 관계자 모드 인증 모달 닫기
+        function closeAdminLoginModal() {
+            const modal = document.getElementById('adminLoginModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            pendingAdminAuthCallback = null;
+        }
+
+        // 관계자 로그인 제출 및 검증
+        function submitMapAdminLogin() {
+            const idEl = document.getElementById('mapAdminId');
+            const pwEl = document.getElementById('mapAdminPw');
+            const id = idEl ? idEl.value.trim() : '';
+            const pw = pwEl ? pwEl.value.trim() : '';
+
+            if (!id || !pw) {
+                showToast('아이디와 비밀번호를 모두 입력해주세요.', 'error');
+                return;
+            }
+
+            let users = [
+                { id: 'admin', pw: '1234', name: '대표 중개사', role: '최고관리자' },
+                { id: 'agent1', pw: '1234', name: '소속 공인중개사', role: '매물관리자' }
+            ];
+            try {
+                const storedUsers = JSON.parse(localStorage.getItem('chebol_auth_users') || '[]');
+                if (Array.isArray(storedUsers) && storedUsers.length > 0) {
+                    users = storedUsers;
+                }
+            } catch (e) {}
+
+            const found = users.find(u => u.id === id && u.pw === pw);
+            if (found) {
+                const sessionUser = { id: found.id, name: found.name, role: found.role };
+                sessionStorage.setItem('chebol_current_user', JSON.stringify(sessionUser));
+                localStorage.setItem('chebol_current_user', JSON.stringify(sessionUser));
+
+                const cb = pendingAdminAuthCallback;
+                closeAdminLoginModal();
+                showToast('✅ 관계자 인증이 완료되었습니다.', 'success');
+                if (typeof cb === 'function') {
+                    cb();
+                }
+            } else {
+                showToast('아이디 또는 비밀번호가 일치하지 않습니다.', 'error');
+            }
+        }
+
+        // 매물 상세 정보 창 상단 '지도에 체크' 클릭 진입점
+        function startPinOnMap() {
+            if (!activePropertyId) {
+                showToast('선택된 매물이 없습니다. 매물을 먼저 선택해주세요.', 'error');
+                return;
+            }
+            const targetId = activePropertyId;
+            if (!isAuthorizedAdmin()) {
+                openAdminLoginModal(function() {
+                    activatePinMode(targetId);
+                });
+                return;
+            }
+            activatePinMode(targetId);
+        }
+
+        // '지도에 체크' 대기 모드 활성화
+        function activatePinMode(targetId) {
+            cancelMapAction();
+            activePinPropId = targetId;
+            document.body.classList.add('map-pinning-active');
+            if (typeof collapseMobileSheet === 'function' && window.innerWidth < 768) {
+                collapseMobileSheet();
+            }
+            showMapActionGuideBar('📍 [지도에 체크] 지도에서 매물이 위치할 건물을 마우스 좌클릭하세요.', '#fbbf24', '#000000');
+            window.addEventListener('keydown', handleActionKeydown);
+        }
+
+        // '편집이동' 대기 모드 활성화
+        function activateMoveMode(targetId) {
+            cancelMapAction();
+            activeMovePropId = targetId;
+            document.body.classList.add('map-pinning-active');
+            if (typeof collapseMobileSheet === 'function' && window.innerWidth < 768) {
+                collapseMobileSheet();
+            }
+            showMapActionGuideBar('✏️ [편집이동] 지도 위 이동할 새 위치를 마우스 좌클릭하세요.', '#3b82f6', '#ffffff');
+            window.addEventListener('keydown', handleActionKeydown);
+        }
+
+        // 지도 상단 안내 플로팅 바 노출
+        function showMapActionGuideBar(text, bgColor, textColor) {
+            removeMapActionGuideBar();
+            const bar = document.createElement('div');
+            bar.id = 'mapActionGuideBar';
+            bar.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[10000] px-5 py-2.5 rounded-full shadow-[0_10px_35px_rgba(0,0,0,0.85)] border-2 border-white flex items-center gap-3 font-black text-xs sm:text-sm backdrop-blur-md animate-bounce select-none pointer-events-auto';
+            bar.style.backgroundColor = bgColor;
+            bar.style.color = textColor;
+            bar.innerHTML = `
+                <span>${text}</span>
+                <button type="button" onclick="cancelMapAction()" class="px-2.5 py-0.5 bg-black/75 hover:bg-black text-white text-[11px] rounded-full font-bold transition-colors">
+                    취소 (ESC)
+                </button>
+            `;
+            document.body.appendChild(bar);
+        }
+
+        // 지도 상단 안내 플로팅 바 제거
+        function removeMapActionGuideBar() {
+            const bar = document.getElementById('mapActionGuideBar');
+            if (bar) bar.remove();
+        }
+
+        // 위치 지정/이동 모드 취소
+        function cancelMapAction() {
+            activePinPropId = null;
+            activeMovePropId = null;
+            document.body.classList.remove('map-pinning-active');
+            removeMapActionGuideBar();
+            window.removeEventListener('keydown', handleActionKeydown);
+        }
+
+        function handleActionKeydown(e) {
+            if (e.key === 'Escape' || e.key === 'Esc') {
+                cancelMapAction();
+                showToast('위치 지정이 취소되었습니다.');
+            }
+        }
+
+        // 매물 좌표 영구 저장 (localStorage 및 실시간 동기화)
+        function savePropertyCoordinates(targetId, lat, lng) {
+            if (!targetId || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            lat = Number(Number(lat).toFixed(6));
+            lng = Number(Number(lng).toFixed(6));
+
+            // 1. sumokto_custom_geo_coords_v1에 저장 (수동 고정 manual_pinned)
+            try {
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                customs[targetId] = { lat, lng, source: 'manual_pinned', updatedAt: Date.now() };
+                localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
+            } catch (e) {}
+
+            // 2. chebol_modified_properties에 저장
+            try {
+                const modifiedMap = JSON.parse(localStorage.getItem('chebol_modified_properties') || '{}');
+                modifiedMap[targetId] = { ...(modifiedMap[targetId] || {}), lat, lng };
+                localStorage.setItem('chebol_modified_properties', JSON.stringify(modifiedMap));
+            } catch (e) {}
+
+            // 3. chebol_properties_data에 저장
+            try {
+                const propList = JSON.parse(localStorage.getItem('chebol_properties_data') || '[]');
+                const item = propList.find(x => x.id === targetId);
+                if (item) {
+                    item.lat = lat;
+                    item.lng = lng;
+                    localStorage.setItem('chebol_properties_data', JSON.stringify(propList));
+                }
+            } catch (e) {}
+
+            // 4. 인메모리 매물 객체 좌표 갱신
+            [allProperties, filteredProperties, visibleProperties].forEach(arr => {
+                if (Array.isArray(arr)) {
+                    const found = arr.find(x => x.id === targetId);
+                    if (found) {
+                        found.lat = lat;
+                        found.lng = lng;
+                    }
+                }
+            });
+
+            // 5. 실시간 변경 알림 트리거
+            try {
+                localStorage.setItem('chebol_properties_last_updated', Date.now().toString());
+            } catch (e) {}
+
+            // 6. 지도 위 오버레이 위치 즉시 갱신
+            const existingOverlayItem = propertyOverlays.find(o => o.id === targetId);
+            if (existingOverlayItem && existingOverlayItem.overlay) {
+                existingOverlayItem.overlay.setPosition(new kakao.maps.LatLng(lat, lng));
+            } else {
+                renderMapMarkers();
+            }
+        }
+
+        // 배지 우클릭 컨텍스트 메뉴 표시
+        function showBadgeContextMenu(e, propId) {
+            closeBadgeContextMenu();
+            const p = allProperties.find(x => x.id === propId);
+            const title = p ? p.title : propId;
+
+            const menu = document.createElement('div');
+            menu.id = 'badgeContextMenu';
+            menu.className = 'fixed z-[99999] bg-[#1a1a1e]/98 border border-zinc-700/80 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.85)] p-1.5 min-w-[150px] text-xs backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 select-none';
+            
+            // 화면 밖 벗어남 방지
+            let x = e.clientX || e.pageX;
+            let y = e.clientY || e.pageY;
+            if (x + 160 > window.innerWidth) x = window.innerWidth - 170;
+            if (y + 120 > window.innerHeight) y = window.innerHeight - 130;
+            menu.style.left = `${Math.max(10, x)}px`;
+            menu.style.top = `${Math.max(10, y)}px`;
+
+            menu.innerHTML = `
+                <div class="px-2.5 py-1 text-[11px] text-gray-400 font-bold border-b border-zinc-800 flex items-center justify-between">
+                    <span>배지 관리</span>
+                    <span class="text-[10px] text-carrot font-mono">${propId}</span>
+                </div>
+                <div class="p-1 space-y-1">
+                    <button type="button" onclick="handleEditMoveClick('${propId}')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-carrot text-white font-bold flex items-center gap-2 transition-colors">
+                        <span>✏️</span>
+                        <span>편집이동</span>
+                    </button>
+                    <button type="button" onclick="handleDeletePropertyClick('${propId}')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-red-600/30 text-red-400 hover:text-red-200 font-bold flex items-center gap-2 transition-colors border border-transparent hover:border-red-500/30">
+                        <span>🗑️</span>
+                        <span>매물 삭제</span>
+                    </button>
+                </div>
+            `;
+
+            document.body.appendChild(menu);
+
+            // 외부 클릭 시 닫기
+            setTimeout(() => {
+                window.addEventListener('click', closeBadgeContextMenu, { once: true });
+            }, 10);
+        }
+
+        // 배지 우클릭 컨텍스트 메뉴 닫기
+        function closeBadgeContextMenu() {
+            const menu = document.getElementById('badgeContextMenu');
+            if (menu) menu.remove();
+        }
+
+        // 우클릭 '편집이동' 클릭 핸들러
+        function handleEditMoveClick(propId) {
+            closeBadgeContextMenu();
+            if (!isAuthorizedAdmin()) {
+                openAdminLoginModal(function() {
+                    activateMoveMode(propId);
+                });
+                return;
+            }
+            activateMoveMode(propId);
+        }
+
+        // 우클릭 '매물 삭제' 클릭 핸들러
+        function handleDeletePropertyClick(propId) {
+            closeBadgeContextMenu();
+            if (!isAuthorizedAdmin()) {
+                openAdminLoginModal(function() {
+                    confirmDeleteProperty(propId);
+                });
+                return;
+            }
+            confirmDeleteProperty(propId);
+        }
+
+        // 매물 삭제 확인 및 배지 동시 삭제 실행
+        function confirmDeleteProperty(propId) {
+            const p = allProperties.find(x => x.id === propId);
+            const title = p ? p.title : propId;
+            if (confirm(`'${title}' 매물을 정말로 삭제하시겠습니까?\n삭제 시 지도 상의 배지도 즉시 함께 삭제됩니다.`)) {
+                removePropertyMarkerFromMap(propId);
+                showToast('🗑️ 매물 및 지도 배지가 삭제되었습니다.', 'info');
+            }
+        }
+
+        // 매물 삭제 시 지도 배지 및 저장 데이터 완전 동시 제거
+        function removePropertyMarkerFromMap(targetId) {
+            if (!targetId) return;
+
+            // 1. 지도 오버레이 즉시 제거
+            const idx = propertyOverlays.findIndex(item => item.id === targetId);
+            if (idx !== -1) {
+                if (propertyOverlays[idx].overlay) {
+                    propertyOverlays[idx].overlay.setMap(null);
+                }
+                propertyOverlays.splice(idx, 1);
+            }
+
+            // 2. 인메모리 목록에서 제거
+            allProperties = allProperties.filter(p => p.id !== targetId);
+            filteredProperties = filteredProperties.filter(p => p.id !== targetId);
+            visibleProperties = visibleProperties.filter(p => p.id !== targetId);
+
+            // 3. chebol_deleted_property_ids에 추가
+            try {
+                const deletedIds = JSON.parse(localStorage.getItem('chebol_deleted_property_ids') || '[]');
+                if (!deletedIds.includes(targetId)) {
+                    deletedIds.push(targetId);
+                    localStorage.setItem('chebol_deleted_property_ids', JSON.stringify(deletedIds));
+                }
+            } catch (e) {}
+
+            // 4. sumokto_custom_geo_coords_v1에서 제거
+            try {
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                if (customs[targetId]) {
+                    delete customs[targetId];
+                    localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
+                }
+            } catch (e) {}
+
+            // 5. chebol_modified_properties에서 제거
+            try {
+                const modifiedMap = JSON.parse(localStorage.getItem('chebol_modified_properties') || '{}');
+                if (modifiedMap[targetId]) {
+                    delete modifiedMap[targetId];
+                    localStorage.setItem('chebol_modified_properties', JSON.stringify(modifiedMap));
+                }
+            } catch (e) {}
+
+            // 6. chebol_properties_data 및 chebol_added_properties에서 제거
+            try {
+                const propList = JSON.parse(localStorage.getItem('chebol_properties_data') || '[]');
+                const filtered = propList.filter(x => x.id !== targetId);
+                localStorage.setItem('chebol_properties_data', JSON.stringify(filtered));
+
+                const addedList = JSON.parse(localStorage.getItem('chebol_added_properties') || '[]');
+                const filteredAdded = addedList.filter(x => x.id !== targetId);
+                localStorage.setItem('chebol_added_properties', JSON.stringify(filteredAdded));
+            } catch (e) {}
+
+            // 7. 실시간 삭제 알림 브로드캐스트
+            try {
+                localStorage.setItem('chebol_properties_last_deleted', JSON.stringify({ id: targetId, timestamp: Date.now() }));
+            } catch (e) {}
+
+            // 8. 상세 패널이 열려있었다면 닫기
+            if (activePropertyId === targetId) {
+                closeDetailPanel();
+            }
+
+            // 9. UI 목록 및 마커 재반영
+            renderPropertyList();
+            renderMapMarkers();
         }
 
         // 모바일 바텀시트 제어

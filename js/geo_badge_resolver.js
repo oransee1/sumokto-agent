@@ -85,13 +85,15 @@ const GeoBadgeResolver = (() => {
         localStorage.setItem(DONG_ANCHORS_STORAGE_KEY, JSON.stringify(anchors));
       }
 
-      // 2) 커스텀 좌표 스토리지 정화
+      // 2) 커스텀 좌표 스토리지 정화 (수동 고정 manual_pinned 좌표는 안전 보존)
       const customs = JSON.parse(localStorage.getItem(CUSTOM_COORD_STORAGE_KEY) || '{}');
       let customChanged = false;
       for (const k of Object.keys(customs)) {
-        if (k.includes('114동') || (k.includes('수목토') && customs[k].lat > 36.3215)) {
-          delete customs[k];
-          customChanged = true;
+        if (customs[k] && customs[k].source !== 'manual_pinned') {
+          if (k.includes('114동') || (k.includes('수목토') && customs[k].lat > 36.3215)) {
+            delete customs[k];
+            customChanged = true;
+          }
         }
       }
       if (customChanged) {
@@ -346,6 +348,16 @@ const GeoBadgeResolver = (() => {
     const customCoords = loadCustomCoords();
     const existingBadges = options.existingBadges || [];
 
+    // [최우선 0순위]: 관리자가 '지도에 체크' 또는 '편집이동'으로 수동 고정한 좌표가 있다면 100% 최우선 반환
+    if (prop.id && customCoords[prop.id] && Number.isFinite(Number(customCoords[prop.id].lat)) && Number.isFinite(Number(customCoords[prop.id].lng))) {
+      return {
+        lat: Number(customCoords[prop.id].lat),
+        lng: Number(customCoords[prop.id].lng),
+        parsed,
+        source: 'manual_pinned'
+      };
+    }
+
     // [특수 보정 1]: 도안수목토아파트 114동인 경우 -> 도안아이파크 상단 이탈 원천 차단 및 도안수목토 114동 실제 건물 위치에 100% 절대 고정
     if (parsed.complexName === '도안수목토아파트' && parsed.dong === '114동') {
       const fixed114 = { lat: 36.32010, lng: 127.34440 }; // 도안수목토 114동 카카오맵 건물 풋프린트 실측 좌표
@@ -550,6 +562,8 @@ const GeoBadgeResolver = (() => {
     getDongAnchor,
     get114DongFrom108DongAnchor,
     cleanCorruptedCache,
+    loadCustomCoords,
+    saveCustomCoord,
     COMPLEX_ANCHORS,
     COMPLEX_ALIASES
   };
