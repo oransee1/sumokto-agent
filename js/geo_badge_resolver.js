@@ -13,21 +13,17 @@ const GeoBadgeResolver = (() => {
     '도안수목토아파트': {
       center: { lat: 36.3204, lng: 127.3442 },
       dongs: {
-        '101동': { lat: 36.32040, lng: 127.34705 },
         '102동': { lat: 36.31970, lng: 127.34710 },
         '103동': { lat: 36.31910, lng: 127.34710 },
         '104동': { lat: 36.31840, lng: 127.34700 },
         '105동': { lat: 36.32040, lng: 127.34660 },
         '106동': { lat: 36.31970, lng: 127.34630 },
         '107동': { lat: 36.31820, lng: 127.34620 },
-        '108동': { lat: 36.32040, lng: 127.34610 }, // 도안수목토 메인 앵커 동 (실측 정밀 좌표)
         '109동': { lat: 36.31970, lng: 127.34550 },
         '110동': { lat: 36.31880, lng: 127.34540 },
         '111동': { lat: 36.32050, lng: 127.34510 },
         '112동': { lat: 36.31970, lng: 127.34490 },
         '113동': { lat: 36.31780, lng: 127.34460 },
-        // 114동: 도안수목토 단지 내 실제 건물 풋프린트 좌표 (108동 기준 좌측(서쪽) 2동 일치)
-        '114동': { lat: 36.32010, lng: 127.34440 },
         '115동': { lat: 36.31970, lng: 127.34410 },
         '116동': { lat: 36.31870, lng: 127.34410 },
         '117동': { lat: 36.31770, lng: 127.34390 }
@@ -37,7 +33,6 @@ const GeoBadgeResolver = (() => {
       center: { lat: 36.3228, lng: 127.3425 },
       dongs: {
         '1501동': { lat: 36.32120, lng: 127.34630 },
-        '1502동': { lat: 36.32120, lng: 127.34705 },
         '1503동': { lat: 36.32185, lng: 127.34700 },
         '1504동': { lat: 36.32220, lng: 127.34720 },
         '1505동': { lat: 36.32320, lng: 127.34700 },
@@ -69,14 +64,15 @@ const GeoBadgeResolver = (() => {
   // 런타임 동 앵커 캐시 (108동 등)
   let runtimeDongAnchors = {};
 
-  // 이전에 잘못 저장된 114동 및 오염된 앵커 캐시 자동 정화
+  // 4개 대상 배지(수목토 101/108/114동 및 아이파크 1502동) 및 오염된 앵커 캐시 자동 정화
   function cleanCorruptedCache() {
     try {
       // 1) 앵커 스토리지 정화
       const anchors = JSON.parse(localStorage.getItem(DONG_ANCHORS_STORAGE_KEY) || '{}');
       let anchorChanged = false;
       for (const k of Object.keys(anchors)) {
-        if (k.includes('수목토') && (anchors[k].lat > 36.3215 || k.includes('114동'))) {
+        if ((k.includes('수목토') && (anchors[k].lat > 36.3215 || k.includes('114동') || k.includes('108동') || k.includes('101동'))) ||
+            (k.includes('아이파크') && k.includes('1502동'))) {
           delete anchors[k];
           anchorChanged = true;
         }
@@ -85,15 +81,16 @@ const GeoBadgeResolver = (() => {
         localStorage.setItem(DONG_ANCHORS_STORAGE_KEY, JSON.stringify(anchors));
       }
 
-      // 2) 커스텀 좌표 스토리지 정화 (수동 고정 manual_pinned 좌표는 안전 보존)
+      // 2) 커스텀 좌표 스토리지 정화 (수목토 101/108/114동 및 아이파크 1502동 배지 삭제 반영)
       const customs = JSON.parse(localStorage.getItem(CUSTOM_COORD_STORAGE_KEY) || '{}');
       let customChanged = false;
       for (const k of Object.keys(customs)) {
-        if (customs[k] && customs[k].source !== 'manual_pinned') {
-          if (k.includes('114동') || (k.includes('수목토') && customs[k].lat > 36.3215)) {
-            delete customs[k];
-            customChanged = true;
-          }
+        const valStr = JSON.stringify(customs[k] || '') + ' ' + k;
+        if ((valStr.includes('수목토') && (valStr.includes('101동') || valStr.includes('108동') || valStr.includes('114동'))) ||
+            (valStr.includes('아이파크') && valStr.includes('1502동')) ||
+            k === 'PROP-267480' || k === 'PROP-717566' || k === 'PROP-812414') {
+          delete customs[k];
+          customChanged = true;
         }
       }
       if (customChanged) {
@@ -104,7 +101,8 @@ const GeoBadgeResolver = (() => {
       const geoCache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
       let geoChanged = false;
       for (const k of Object.keys(geoCache)) {
-        if (k.includes('114동') || (k.includes('수목토') && geoCache[k].lat > 36.3215)) {
+        if (k.includes('114동') || k.includes('108동') || k.includes('101동') || k.includes('1502동') ||
+            (k.includes('수목토') && geoCache[k].lat > 36.3215)) {
           delete geoCache[k];
           geoChanged = true;
         }
@@ -342,11 +340,24 @@ const GeoBadgeResolver = (() => {
     };
   }
 
-  // 3. Kakao Geocoder(존재 시) -> 108동 앵커 상대 보정 -> 단지/동 테이블 -> 결정적 좌표 순 산출
+  // 3. Kakao Geocoder(존재 시) -> 단지/동 테이블 -> 결정적 좌표 순 산출
   async function resolveCoordinates(prop = {}, options = {}) {
     const parsed = parsePropertyLocation(prop);
     const customCoords = loadCustomCoords();
     const existingBadges = options.existingBadges || [];
+
+    // [대상 4개 배지 삭제]: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동 지도 배지 생성 완전 차단
+    const isExcluded = (parsed.complexName === '도안수목토아파트' && (parsed.dong === '101동' || parsed.dong === '108동' || parsed.dong === '114동')) ||
+                       (parsed.complexName === '도안아이파크아파트' && parsed.dong === '1502동') ||
+                       (prop.id === 'PROP-267480' || prop.id === 'PROP-717566' || prop.id === 'PROP-812414');
+    if (isExcluded) {
+      return {
+        lat: null,
+        lng: null,
+        parsed,
+        source: 'excluded_target_badge'
+      };
+    }
 
     // [최우선 0순위]: 관리자가 '지도에 체크' 또는 '편집이동'으로 수동 고정한 좌표가 있다면 100% 최우선 반환
     if (prop.id && customCoords[prop.id] && Number.isFinite(Number(customCoords[prop.id].lat)) && Number.isFinite(Number(customCoords[prop.id].lng))) {
@@ -358,37 +369,10 @@ const GeoBadgeResolver = (() => {
       };
     }
 
-    // [특수 보정 1]: 도안수목토아파트 114동인 경우 -> 도안아이파크 상단 이탈 원천 차단 및 도안수목토 114동 실제 건물 위치에 100% 절대 고정
-    if (parsed.complexName === '도안수목토아파트' && parsed.dong === '114동') {
-      const fixed114 = { lat: 36.32010, lng: 127.34440 }; // 도안수목토 114동 카카오맵 건물 풋프린트 실측 좌표
-      saveCustomCoord(parsed.lookupKey, fixed114);
-      return {
-        lat: fixed114.lat,
-        lng: fixed114.lng,
-        parsed,
-        source: 'sumokto_114dong_fixed_footprint'
-      };
-    }
-
-    // [특수 보정 2]: 도안수목토아파트 108동인 경우 -> 도안수목토 단지 내 108동 실측 좌표 고정
-    if (parsed.complexName === '도안수목토아파트' && parsed.dong === '108동') {
-      const fixed108 = { lat: 36.32040, lng: 127.34610 };
-      registerDongAnchor('108동', fixed108.lat, fixed108.lng, parsed.complexName);
-      return {
-        lat: fixed108.lat,
-        lng: fixed108.lng,
-        parsed,
-        source: 'sumokto_108dong_fixed_footprint'
-      };
-    }
-
     // 단지 + 동 정확 매칭이 가능하면 최우선 건물 실측 좌표 반환
     const complexInfo = parsed.complexName ? COMPLEX_ANCHORS[parsed.complexName] : null;
     if (complexInfo && parsed.dong && complexInfo.dongs && complexInfo.dongs[parsed.dong]) {
       const dongCoord = complexInfo.dongs[parsed.dong];
-      if (parsed.dong === '108동') {
-        registerDongAnchor('108동', dongCoord.lat, dongCoord.lng, parsed.complexName);
-      }
       const adjusted = adjustOverlapWith30mStep(dongCoord.lat, dongCoord.lng, existingBadges, 30);
       return {
         lat: adjusted.lat,
@@ -408,9 +392,6 @@ const GeoBadgeResolver = (() => {
         // 도안수목토인데 도안아이파크 상단으로 치우친 경우 중심 기준 보정
         const corrected = complexInfo?.center || { lat: 36.3204, lng: 127.3442 };
         return { lat: corrected.lat, lng: corrected.lng, parsed, source: 'sumokto_clamped_bounds' };
-      }
-      if (parsed.dong === '108동') {
-        registerDongAnchor('108동', existingLat, existingLng, parsed.complexName || '도안수목토아파트');
       }
       return { lat: existingLat, lng: existingLng, parsed, source: 'explicit' };
     }
@@ -488,15 +469,7 @@ const GeoBadgeResolver = (() => {
     const list = Array.isArray(properties) ? properties : [];
     const enriched = [];
 
-    // 1단계: 108동 앵커가 있는지 먼저 스캔하여 앵커 등록
-    for (const item of list) {
-      const parsed = parsePropertyLocation(item);
-      if (parsed.dong === '108동' && parsed.complexName === '도안수목토아파트') {
-        registerDongAnchor('108동', 36.32040, 127.34610, '도안수목토아파트');
-      }
-    }
-
-    // 2단계: 전체 매물 좌표 순차 산출 및 30m 반경 겹침 방지 적용
+    // 전체 매물 좌표 순차 산출 및 30m 반경 겹침 방지 적용
     for (const item of list) {
       const resolved = await resolveCoordinates(item, { existingBadges: enriched });
       enriched.push({

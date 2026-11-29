@@ -1,5 +1,5 @@
 // 도안수목토 재벌부동산 PWA Service Worker (v60 - 도안수목토 114동 실측 건물 절대 고정 및 오염 캐시 자동 정화)
-const CACHE_NAME = 'sumokto-chebol-v61';
+const CACHE_NAME = 'sumokto-chebol-v62';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

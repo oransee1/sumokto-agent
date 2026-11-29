@@ -1148,16 +1148,16 @@
     </div>
 
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V11_PIN_AND_MOVE"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V12_REMOVE_4_BADGES"></script>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261130_V11_PIN_AND_MOVE"></script>
+    <script src="js/app.js?v=20261130_V12_REMOVE_4_BADGES"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261130_V11_PIN_AND_MOVE')
+                navigator.serviceWorker.register('/sw.js?v=20261130_V12_REMOVE_4_BADGES')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

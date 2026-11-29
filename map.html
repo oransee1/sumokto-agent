@@ -776,7 +776,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V11_PIN_AND_MOVE"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V12_REMOVE_4_BADGES"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -871,10 +871,10 @@
         ];
 
         // 단지별 개별 동 정밀 건물 중심 좌표 매핑 (카카오맵 타일 건물 풋프린트 오차 0m 검증)
+        // (요청 반영: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동 배지 제외)
         const DONG_PRESET_COORDS = {
             // 도안아이파크아파트 (15단지)
             '아이파크_1501': { lat: 36.32120, lng: 127.34630 },
-            '아이파크_1502': { lat: 36.32120, lng: 127.34705 },
             '아이파크_1503': { lat: 36.32185, lng: 127.34700 },
             '아이파크_1504': { lat: 36.32220, lng: 127.34720 },
             '아이파크_1505': { lat: 36.32320, lng: 127.34700 },
@@ -887,20 +887,17 @@
             '아이파크_1602': { lat: 36.32160, lng: 127.34460 },
 
             // 도안수목토아파트 (1단지)
-            '수목토_101': { lat: 36.32040, lng: 127.34705 },
             '수목토_102': { lat: 36.31970, lng: 127.34710 },
             '수목토_103': { lat: 36.31910, lng: 127.34710 },
             '수목토_104': { lat: 36.31840, lng: 127.34700 },
             '수목토_105': { lat: 36.32040, lng: 127.34660 },
             '수목토_106': { lat: 36.31970, lng: 127.34630 },
             '수목토_107': { lat: 36.31820, lng: 127.34620 },
-            '수목토_108': { lat: 36.32040, lng: 127.34610 },
             '수목토_109': { lat: 36.31970, lng: 127.34550 },
             '수목토_110': { lat: 36.31880, lng: 127.34540 },
             '수목토_111': { lat: 36.32050, lng: 127.34510 },
             '수목토_112': { lat: 36.31970, lng: 127.34490 },
             '수목토_113': { lat: 36.31780, lng: 127.34460 },
-            '수목토_114': { lat: 36.32010, lng: 127.34440 }, // 108동 기준 좌측 2동 실측 보정
             '수목토_115': { lat: 36.31970, lng: 127.34410 },
             '수목토_116': { lat: 36.31870, lng: 127.34410 },
             '수목토_117': { lat: 36.31770, lng: 127.34390 }
@@ -1413,8 +1410,62 @@
             }
         });
 
+        // 대상 4개 배지(도안수목토 101동, 108동, 114동 및 도안아이파크 1502동) 판별 헬퍼
+        function isExcludedMapBadge(p) {
+            if (!p) return false;
+            const text = `${p.title || ''} ${p.floor || ''} ${p.location || ''} ${p.dong || ''} ${p.description || ''}`.replace(/\s+/g, '');
+            // 1. 도안수목토아파트 101동, 108동, 114동
+            if (text.includes('수목토')) {
+                if (text.includes('101동') || text.includes('108동') || text.includes('114동')) {
+                    return true;
+                }
+            }
+            // 2. 도안아이파크아파트 1502동
+            if (text.includes('아이파크')) {
+                if (text.includes('1502동')) {
+                    return true;
+                }
+            }
+            // 3. ID 기준 (PROP-267480: 수목토 108동, PROP-717566: 수목토 101동, PROP-812414: 아이파크 1502동)
+            if (p.id === 'PROP-267480' || p.id === 'PROP-717566' || p.id === 'PROP-812414') {
+                return true;
+            }
+            return false;
+        }
+
+        // 대상 4개 배지 로컬 스토리지 캐시 정화
+        (function cleanTarget4DongCache() {
+            try {
+                const keys = ['sumokto_custom_geo_coords_v1', 'sumokto_geo_cache', 'chebol_modified_properties'];
+                keys.forEach(storageKey => {
+                    const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+                    let changed = false;
+                    for (const k of Object.keys(data)) {
+                        const valStr = JSON.stringify(data[k] || '') + ' ' + k;
+                        if ((valStr.includes('수목토') && (valStr.includes('101동') || valStr.includes('108동') || valStr.includes('114동'))) ||
+                            (valStr.includes('아이파크') && valStr.includes('1502동')) ||
+                            k === 'PROP-267480' || k === 'PROP-717566' || k === 'PROP-812414') {
+                            delete data[k];
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        localStorage.setItem(storageKey, JSON.stringify(data));
+                    }
+                });
+            } catch (e) {}
+        })();
+
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
+            // [4개 배지 삭제]: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동은 지도 배지 좌표 주입 완전 차단
+            if (isExcludedMapBadge(p)) {
+                p.lat = null;
+                p.lng = null;
+                if (callback) callback(p);
+                return;
+            }
+
             // [최우선 0순위: 관리자가 '지도에 체크' 또는 '편집이동'으로 고정한 커스텀 좌표 확인]
             try {
                 const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
@@ -1425,15 +1476,6 @@
                     return;
                 }
             } catch (e) {}
-
-            const titleAndFloor = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
-            // [도안수목토 114동 절대 방어]: 도안아이파크 상단 이탈을 원천 차단하고 도안수목토 114동 실측 건물 풋프린트로 100% 고정
-            if (titleAndFloor.includes('수목토') && titleAndFloor.includes('114동')) {
-                p.lat = 36.32010;
-                p.lng = 127.34440;
-                if (callback) callback(p);
-                return;
-            }
 
             // 0. GeoBadgeResolver 모듈 우선 연동 (동별 정밀 실측 좌표 및 결정적 오프셋 적용)
             if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.resolveCoordinates === 'function') {
@@ -1573,24 +1615,6 @@
                 applyFilters();
                 initComplexBadges(map, allProperties, handleComplexBadgeClick);
                 return;
-            }
-
-            // 1. 108동 앵커 사전 등록 (도안수목토 단지 정상 위도 범위 36.317~36.321 엄격 검증)
-            if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.registerDongAnchor === 'function') {
-                for (const p of list) {
-                    const text = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
-                    if (text.includes('수목토') && text.includes('108동')) {
-                        let eLat = Number(p.lat);
-                        let eLng = Number(p.lng);
-                        if (!Number.isFinite(eLat) || eLat > 36.3212 || eLat < 36.3170) {
-                            eLat = 36.32040;
-                            eLng = 127.34610;
-                            p.lat = eLat;
-                            p.lng = eLng;
-                        }
-                        window.GeoBadgeResolver.registerDongAnchor('108동', eLat, eLng, '도안수목토아파트');
-                    }
-                }
             }
 
             let pendingCount = list.length;
@@ -2713,6 +2737,10 @@
             );
 
             filteredProperties.forEach(p => {
+                // [4개 배지 삭제]: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동 지도 배지 생성 완전 차단
+                if (isExcludedMapBadge(p)) {
+                    return;
+                }
                 const lat = Number(p.lat);
                 const lng = Number(p.lng);
                 // 좌표가 없거나 0이거나 유효하지 않은 경우 임의 배지를 지도에 표시하지 않음 (상세 패널 '지도에 체크'로 지정)
@@ -2940,14 +2968,18 @@
                 const targetPos = new kakao.maps.LatLng(p.lat, p.lng);
                 map.setLevel(3);
                 map.panTo(targetPos);
-                showBlinkingPoint(p.lat, p.lng);
+                if (!isExcludedMapBadge(p)) {
+                    showBlinkingPoint(p.lat, p.lng);
+                }
             } else {
                 resolvePropertyCoordinates(p, function(resolvedP) {
                     if (resolvedP && resolvedP.lat && resolvedP.lng) {
                         const targetPos = new kakao.maps.LatLng(resolvedP.lat, resolvedP.lng);
                         map.setLevel(3);
                         map.panTo(targetPos);
-                        showBlinkingPoint(resolvedP.lat, resolvedP.lng);
+                        if (!isExcludedMapBadge(p)) {
+                            showBlinkingPoint(resolvedP.lat, resolvedP.lng);
+                        }
                     }
                 });
             }
@@ -3691,14 +3723,18 @@
                 const targetPos = new kakao.maps.LatLng(p.lat, p.lng);
                 map.setLevel(3);
                 map.panTo(targetPos);
-                showBlinkingPoint(p.lat, p.lng);
+                if (!isExcludedMapBadge(p)) {
+                    showBlinkingPoint(p.lat, p.lng);
+                }
             } else {
                 resolvePropertyCoordinates(p, function(resolvedP) {
                     if (resolvedP && resolvedP.lat && resolvedP.lng) {
                         const targetPos = new kakao.maps.LatLng(resolvedP.lat, resolvedP.lng);
                         map.setLevel(3);
                         map.panTo(targetPos);
-                        showBlinkingPoint(resolvedP.lat, resolvedP.lng);
+                        if (!isExcludedMapBadge(p)) {
+                            showBlinkingPoint(resolvedP.lat, resolvedP.lng);
+                        }
                     }
                 });
             }
