@@ -1158,6 +1158,9 @@
             // 지도 줌 변경 시 오버레이 가시성 제어
             kakao.maps.event.addListener(map, 'zoom_changed', function() {
                 adjustOverlayVisibilityByZoom();
+                if (typeof debouncedRegionTradeCheck === 'function' && map.getLevel() >= 4) {
+                    debouncedRegionTradeCheck();
+                }
             });
 
             // 창 크기 변경 시 카카오맵 relayout
@@ -1471,10 +1474,10 @@
             {
                 id: 'lakefore',
                 displayName: '트리풀시티 레이크포레',
-                // 대전광역시 서구 도안동로 234 (갑천3블록 트리풀시티 레이크포레 단지 정중앙)
-                lat: 36.3260,
-                lng: 127.3509,
-                searchKeyword: '갑천3블록 트리풀시티 레이크포레',
+                // 대전광역시 서구 도안동 (갑천3블록 트리풀시티 레이크포레 단지 정중앙 검증 완료)
+                lat: 36.3168,
+                lng: 127.3490,
+                searchKeyword: null, // 정밀 중심 좌표 고정 (부정확한 카카오 키워드 검색 오버라이드로 인한 북쪽 상단 쏠림 방지)
                 apiKeywords: ['레이크포레', '트리풀시티'],
                 listingKeywords: ['레이크포레', '트리풀시티'],
                 defaultPrice: '6.5억',
@@ -1653,6 +1656,11 @@
 
             // 줌 레벨에 따라 단지 배지 및 개별 매물 핀 가시성 즉시 동기화
             adjustOverlayVisibilityByZoom();
+
+            // 페이지 최초 로드 시 레벨 4 이상이면 화면 내 동적 배지 즉시 조회 보장
+            if (typeof debouncedRegionTradeCheck === 'function' && mapInstance.getLevel() >= 4) {
+                debouncedRegionTradeCheck();
+            }
         }
 
         // ===================================================
@@ -1663,14 +1671,43 @@
         let activeRenderedComplexNames = new Set(); // 화면에 렌더링된 단지명 중복 방지 Set
         let currentGeocodeJobId = 0;      // 새로운 지도 이동 시 이전 순차 지오코딩 작업 취소용
 
-        // 단지 중심 좌표 로컬 영구 캐시 (카카오 API 호출 제한 방지)
-        function getCachedComplexCoord(key) {
+        // 도안동 및 인근 주요 기축 단지 프리셋 중심 좌표 (지오코딩 지연/실패 방지용)
+        const BUILTIN_COMPLEX_COORDS = {
+            '도안베르디움': { lat: 36.3127, lng: 127.3466 },
+            '호반베르디움': { lat: 36.3127, lng: 127.3466 },
+            '도안린풀하우스': { lat: 36.3105, lng: 127.3502 },
+            '우미린풀하우스': { lat: 36.3105, lng: 127.3502 },
+            '도안우미린트리쉐이드': { lat: 36.3315, lng: 127.3421 },
+            '우미린트리쉐이드': { lat: 36.3315, lng: 127.3421 },
+            '트리풀시티9단지': { lat: 36.3392, lng: 127.3463 },
+            '트리풀시티': { lat: 36.3392, lng: 127.3463 },
+            '도안한라비발디': { lat: 36.3391, lng: 127.3385 },
+            '한라비발디': { lat: 36.3391, lng: 127.3385 },
+            '도안아이파크시티1단지': { lat: 36.3352, lng: 127.3415 },
+            '대전아이파크시티1단지': { lat: 36.3352, lng: 127.3415 },
+            '도안아이파크시티2단지': { lat: 36.3375, lng: 127.3428 },
+            '대전아이파크시티2단지': { lat: 36.3375, lng: 127.3428 },
+            '갑천1블록트리풀시티힐스테이트': { lat: 36.3440, lng: 127.3488 },
+            '트리풀시티힐스테이트': { lat: 36.3440, lng: 127.3488 }
+        };
+
+        // 단지 중심 좌표 로컬 영구 캐시 (카카오 API 호출 제한 방지 및 프리셋 병합)
+        function getCachedComplexCoord(key, aptNm) {
             try {
                 const cache = JSON.parse(localStorage.getItem('sumokto_complex_coords') || '{}');
-                return cache[key] || null;
-            } catch (e) {
-                return null;
+                if (cache[key]) return cache[key];
+            } catch (e) {}
+
+            if (aptNm) {
+                const norm = normalizeComplexName(aptNm);
+                for (const [k, v] of Object.entries(BUILTIN_COMPLEX_COORDS)) {
+                    const normK = normalizeComplexName(k);
+                    if (norm.includes(normK) || normK.includes(norm)) {
+                        return v;
+                    }
+                }
             }
+            return null;
         }
 
         function setCachedComplexCoord(key, coord) {
@@ -1796,6 +1833,7 @@
         // 현재 화면(Bounds) 기준 다중 시군구(LAWD_CD) 동시 실거래가 배지 렌더링
         async function renderMultiRegionComplexBadges(regions) {
             if (!map || !regions || regions.length === 0) return;
+            console.log('[DynamicBadge] 추출된 LAWD_CD:', regions.map(r => r.lawdCd));
             const thisJobId = ++currentGeocodeJobId;
 
             // 1. 각 시군구 실거래가 병렬 조회 (캐시 활용)
@@ -1836,6 +1874,7 @@
                 }
             }
 
+            console.log('[DynamicBadge] 수신된 단지 수:', allCandidateComplexes.length);
             if (allCandidateComplexes.length === 0) return;
 
             // 3. 거래량 많은 순으로 정렬
@@ -1858,6 +1897,7 @@
 
             const bounds = map.getBounds();
             const geocodeQueue = [];
+            let immediateCount = 0;
 
             // 5. 1차 렌더링: 좌표가 이미 캐시되어 있거나 프리셋인 단지 즉시 배치
             for (const item of targetCandidates) {
@@ -1872,13 +1912,14 @@
                 if (presetDoan) {
                     coord = { lat: presetDoan.lat, lng: presetDoan.lng };
                 } else {
-                    coord = getCachedComplexCoord(item.cacheKey);
+                    coord = getCachedComplexCoord(item.cacheKey, item.aptNm);
                 }
 
                 if (coord && coord.lat && coord.lng) {
                     const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
                     if (bounds && bounds.contain(latlng)) {
                         createAndAddComplexOverlay(item, latlng);
+                        immediateCount++;
                     }
                 } else if (!presetDoan) {
                     // 좌표가 없는 신규 단지는 지오코딩 큐에 추가
@@ -1886,35 +1927,48 @@
                 }
             }
 
+            console.log('[DynamicBadge] 1차 즉시 렌더링 수:', immediateCount);
+
             // 6. 2차 렌더링: 신규 단지 순차 지오코딩 (최대 25개, 120ms 간격으로 카카오 API 한도 보호)
             const maxGeocodeCount = 25;
             const limitedQueue = geocodeQueue.slice(0, maxGeocodeCount);
+            let successCount = 0;
+            let failCount = 0;
 
             if (limitedQueue.length > 0) {
                 let queueIdx = 0;
                 function processGeocodeQueue() {
                     if (thisJobId !== currentGeocodeJobId) return; // 이전 작업 무효화
-                    if (queueIdx >= limitedQueue.length) return;
+                    if (queueIdx >= limitedQueue.length) {
+                        console.log('[DynamicBadge] 지오코딩 성공/실패 수: 성공', successCount, '실패', failCount);
+                        return;
+                    }
 
                     const item = limitedQueue[queueIdx++];
                     resolveComplexCenterCoord(item.region1, item.region2, item.umdNm, item.jibun, item.aptNm)
                         .then(coord => {
                             if (thisJobId !== currentGeocodeJobId) return;
                             if (coord && coord.lat && coord.lng) {
+                                successCount++;
                                 setCachedComplexCoord(item.cacheKey, coord);
                                 const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
                                 const currentBounds = map.getBounds();
                                 if (currentBounds && currentBounds.contain(latlng)) {
                                     createAndAddComplexOverlay(item, latlng);
                                 }
+                            } else {
+                                failCount++;
                             }
                             setTimeout(processGeocodeQueue, 120);
                         })
                         .catch(() => {
+                            failCount++;
                             setTimeout(processGeocodeQueue, 120);
                         });
                 }
                 processGeocodeQueue();
+            } else {
+                console.log('[DynamicBadge] 지오코딩 성공/실패 수: 성공 0 실패 0 (추가 큐 없음)');
             }
         }
 

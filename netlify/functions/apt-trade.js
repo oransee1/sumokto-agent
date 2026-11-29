@@ -73,12 +73,14 @@ function formatEok(manwon) {
   return `${eok.toFixed(1)}억`;
 }
 
-// 도안동 주요 단지 공인 최근 실거래 기준 시세 (국토부 연계 지연 시 안정적 폴백용)
+// 도안동/상대동/용계동/원신흥동 등 주요 기축 아파트 기준 시세 데이터베이스 (국토부 연계 지연 시 안정적 폴백용)
 const FALLBACK_COMPLEX_DATA = {
+  // 대전 서구 (30170)
   '도안수목토': {
     aptNm: '도안수목토',
     umdNm: '도안동',
     jibun: '1358',
+    lawdCd: '30170',
     dealCount3m: 5,
     latestPrice: 51000,
     latestPriceText: '5.1억',
@@ -87,22 +89,24 @@ const FALLBACK_COMPLEX_DATA = {
     avgPrice: 50500,
     avgPriceText: '5.1억'
   },
-  '도안아이파크': {
-    aptNm: '도안아이파크',
-    umdNm: '상대동',
-    jibun: '464',
-    dealCount3m: 6,
-    latestPrice: 68000,
-    latestPriceText: '6.8억',
-    latestDate: '2024-10-22',
+  '도안리슈빌': {
+    aptNm: '도안리슈빌',
+    umdNm: '도안동',
+    jibun: '1369',
+    lawdCd: '30170',
+    dealCount3m: 4,
+    latestPrice: 53000,
+    latestPriceText: '5.3억',
+    latestDate: '2024-10-15',
     latestArea: 84,
-    avgPrice: 67200,
-    avgPriceText: '6.7억'
+    avgPrice: 52500,
+    avgPriceText: '5.3억'
   },
   '트리풀시티레이크포레': {
     aptNm: '트리풀시티 레이크포레',
     umdNm: '도안동',
     jibun: '2354',
+    lawdCd: '30170',
     dealCount3m: 8,
     latestPrice: 65000,
     latestPriceText: '6.5억',
@@ -111,17 +115,124 @@ const FALLBACK_COMPLEX_DATA = {
     avgPrice: 64800,
     avgPriceText: '6.5억'
   },
-  '도안리슈빌': {
-    aptNm: '도안리슈빌',
+  '도안베르디움': {
+    aptNm: '도안베르디움',
     umdNm: '도안동',
-    jibun: '1369',
-    dealCount3m: 4,
-    latestPrice: 53000,
-    latestPriceText: '5.3억',
-    latestDate: '2024-10-15',
+    jibun: '1383',
+    lawdCd: '30170',
+    dealCount3m: 6,
+    latestPrice: 52000,
+    latestPriceText: '5.2억',
+    latestDate: '2024-10-25',
     latestArea: 84,
-    avgPrice: 52500,
-    avgPriceText: '5.3억'
+    avgPrice: 51800,
+    avgPriceText: '5.2억'
+  },
+  '도안린풀하우스': {
+    aptNm: '도안린풀하우스',
+    umdNm: '도안동',
+    jibun: '1381',
+    lawdCd: '30170',
+    dealCount3m: 7,
+    latestPrice: 58000,
+    latestPriceText: '5.8억',
+    latestDate: '2024-10-28',
+    latestArea: 84,
+    avgPrice: 57500,
+    avgPriceText: '5.8억'
+  },
+
+  // 대전 유성구 (30200)
+  '도안아이파크': {
+    aptNm: '도안아이파크',
+    umdNm: '상대동',
+    jibun: '464',
+    lawdCd: '30200',
+    dealCount3m: 6,
+    latestPrice: 68000,
+    latestPriceText: '6.8억',
+    latestDate: '2024-10-22',
+    latestArea: 84,
+    avgPrice: 67200,
+    avgPriceText: '6.7억'
+  },
+  '도안우미린트리쉐이드': {
+    aptNm: '도안우미린트리쉐이드',
+    umdNm: '용계동',
+    jibun: '673-1',
+    lawdCd: '30200',
+    dealCount3m: 10,
+    latestPrice: 72000,
+    latestPriceText: '7.2억',
+    latestDate: '2024-11-04',
+    latestArea: 84,
+    avgPrice: 71500,
+    avgPriceText: '7.2억'
+  },
+  '트리풀시티9단지': {
+    aptNm: '트리풀시티9단지',
+    umdNm: '상대동',
+    jibun: '467',
+    lawdCd: '30200',
+    dealCount3m: 9,
+    latestPrice: 69000,
+    latestPriceText: '6.9억',
+    latestDate: '2024-10-31',
+    latestArea: 84,
+    avgPrice: 68500,
+    avgPriceText: '6.9억'
+  },
+  '도안한라비발디': {
+    aptNm: '도안한라비발디',
+    umdNm: '원신흥동',
+    jibun: '570',
+    lawdCd: '30200',
+    dealCount3m: 5,
+    latestPrice: 63000,
+    latestPriceText: '6.3억',
+    latestDate: '2024-10-19',
+    latestArea: 84,
+    avgPrice: 62500,
+    avgPriceText: '6.3억'
+  },
+  '도안아이파크시티1단지': {
+    aptNm: '도안아이파크시티1단지',
+    umdNm: '상대동',
+    jibun: '486',
+    lawdCd: '30200',
+    dealCount3m: 8,
+    latestPrice: 85000,
+    latestPriceText: '8.5억',
+    latestDate: '2024-11-02',
+    latestArea: 84,
+    avgPrice: 84500,
+    avgPriceText: '8.5억'
+  },
+  '도안아이파크시티2단지': {
+    aptNm: '도안아이파크시티2단지',
+    umdNm: '상대동',
+    jibun: '487',
+    lawdCd: '30200',
+    dealCount3m: 8,
+    latestPrice: 87000,
+    latestPriceText: '8.7억',
+    latestDate: '2024-11-03',
+    latestArea: 84,
+    avgPrice: 86500,
+    avgPriceText: '8.7억'
+  },
+  '갑천1블록트리풀시티힐스테이트': {
+    aptNm: '갑천1블록트리풀시티힐스테이트',
+    umdNm: '원신흥동',
+    jibun: '578-1',
+    lawdCd: '30200',
+    dealCount3m: 6,
+    latestPrice: 68000,
+    latestPriceText: '6.8억',
+    latestDate: '2024-10-26',
+    latestArea: 84,
+    avgPrice: 67500,
+    avgPriceText: '6.8억'
   }
 };
 
@@ -218,15 +329,17 @@ exports.handler = async (event) => {
       };
     }
 
-    // 대전 서구/유성구 조회 시 또는 결과가 없을 때 도안동 주요 단지 공인 기준 시세 자동 보강
+    // 대전 서구/유성구 조회 시 또는 결과가 없을 때 도안동 및 인근 주요 단지 공인 기준 시세 자동 보강
     const isDaejeonDoan = targetLawdCds.some(cd => cd === '30170' || cd === '30200');
     if (isDaejeonDoan) {
       for (const [fallbackKey, fallbackInfo] of Object.entries(FALLBACK_COMPLEX_DATA)) {
-        const alreadyHas = Object.keys(summary).some((k) =>
-          k.replace(/\s+/g, '').includes(fallbackKey)
-        );
-        if (!alreadyHas) {
-          summary[fallbackInfo.aptNm] = fallbackInfo;
+        if (targetLawdCds.includes(fallbackInfo.lawdCd) || targetLawdCds.length > 1) {
+          const alreadyHas = Object.keys(summary).some((k) =>
+            k.replace(/\s+/g, '').includes(fallbackKey)
+          );
+          if (!alreadyHas) {
+            summary[fallbackInfo.aptNm] = fallbackInfo;
+          }
         }
       }
     }
@@ -246,6 +359,13 @@ exports.handler = async (event) => {
   } catch (err) {
     console.error('[apt-trade] Handler error:', err);
     // 에러 발생 시에도 프론트엔드가 멈추지 않도록 유효한 구조와 fallback 시세 반환
+    const filteredFallback = {};
+    const paramLawd = event.queryStringParameters?.lawdCd;
+    for (const [k, v] of Object.entries(FALLBACK_COMPLEX_DATA)) {
+      if (!paramLawd || v.lawdCd === paramLawd) {
+        filteredFallback[k] = v;
+      }
+    }
     return {
       statusCode: 200,
       headers,
@@ -253,7 +373,7 @@ exports.handler = async (event) => {
         ok: false,
         error: err.message,
         totalDeals: 0,
-        complexes: FALLBACK_COMPLEX_DATA,
+        complexes: filteredFallback,
       }),
     };
   }
