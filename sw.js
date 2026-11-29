@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v59 - 108동 기준 좌측 2동 앵커 및 30m 반경 스캔 보정 탑재)
-const CACHE_NAME = 'sumokto-chebol-v59';
+// 도안수목토 재벌부동산 PWA Service Worker (v60 - 도안수목토 114동 실측 건물 절대 고정 및 오염 캐시 자동 정화)
+const CACHE_NAME = 'sumokto-chebol-v60';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

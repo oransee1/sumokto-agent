@@ -725,7 +725,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V9_108DONG_30M_ANCHOR"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V10_114DONG_PERFECT_FIX"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -736,8 +736,8 @@
                 dealType: '매매',
                 title: '도안수목토아파트 108동 2104호',
                 location: '대전광역시 서구 도안동',
-                lat: 36.3236309850031,
-                lng: 127.346740231544,
+                lat: 36.3204,
+                lng: 127.3461,
                 price: '4억 9800만',
                 priceNumber: 49800,
                 floorType: 'C-Type',
@@ -1339,6 +1339,15 @@
 
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
+            const titleAndFloor = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
+            // [도안수목토 114동 절대 방어]: 도안아이파크 상단 이탈을 원천 차단하고 도안수목토 114동 실측 건물 풋프린트로 100% 고정
+            if (titleAndFloor.includes('수목토') && titleAndFloor.includes('114동')) {
+                p.lat = 36.32010;
+                p.lng = 127.34440;
+                if (callback) callback(p);
+                return;
+            }
+
             // 0. GeoBadgeResolver 모듈 우선 연동 (동별 정밀 실측 좌표 및 결정적 오프셋 적용)
             if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.resolveCoordinates === 'function') {
                 window.GeoBadgeResolver.resolveCoordinates(p).then(res => {
@@ -1485,16 +1494,20 @@
                 return;
             }
 
-            // 1. 108동 앵커 사전 등록 (114동 등 상대 오프셋 기준점 제공)
+            // 1. 108동 앵커 사전 등록 (도안수목토 단지 정상 위도 범위 36.317~36.321 엄격 검증)
             if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.registerDongAnchor === 'function') {
                 for (const p of list) {
                     const text = ((p.title || '') + ' ' + (p.floor || '')).replace(/\s+/g, '');
-                    if (text.includes('108동')) {
-                        const eLat = Number(p.lat);
-                        const eLng = Number(p.lng);
-                        if (Number.isFinite(eLat) && Number.isFinite(eLng) && eLat !== 0 && Math.abs(eLat - 36.3204) > 0.0001) {
-                            window.GeoBadgeResolver.registerDongAnchor('108동', eLat, eLng, '도안수목토아파트');
+                    if (text.includes('수목토') && text.includes('108동')) {
+                        let eLat = Number(p.lat);
+                        let eLng = Number(p.lng);
+                        if (!Number.isFinite(eLat) || eLat > 36.3212 || eLat < 36.3170) {
+                            eLat = 36.32040;
+                            eLng = 127.34610;
+                            p.lat = eLat;
+                            p.lng = eLng;
                         }
+                        window.GeoBadgeResolver.registerDongAnchor('108동', eLat, eLng, '도안수목토아파트');
                     }
                 }
             }
