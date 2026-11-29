@@ -2620,65 +2620,81 @@ const UI = {
       });
     };
 
-    // 대한민국 전역 주소 카카오 Geocoder 실시간 지오코딩 (위도/경도 자동 생성)
-    if (window.kakao && kakao.maps && kakao.maps.services && kakao.maps.services.Geocoder && locVal) {
-      const geocoder = new kakao.maps.services.Geocoder();
-      let cleanAddr = locVal.replace(/\(.*?\)/g, '').trim();
-      const roadMatch = cleanAddr.match(/([가-힣\s]+[시|군|구]\s+[가-힣\s]+[읍|면|동|로|길]\s*[\d\-]+(?:\s*번지)?)/);
-      const searchTargetAddr = roadMatch ? roadMatch[1] : cleanAddr;
+    // 카카오 Geocoder 폴백 함수
+    const tryKakaoGeocode = () => {
+      if (window.kakao && kakao.maps && kakao.maps.services && kakao.maps.services.Geocoder && locVal) {
+        const geocoder = new kakao.maps.services.Geocoder();
+        let cleanAddr = locVal.replace(/\(.*?\)/g, '').trim();
+        const roadMatch = cleanAddr.match(/([가-힣\s]+[시|군|구]\s+[가-힣\s]+[읍|면|동|로|길]\s*[\d\-]+(?:\s*번지)?)/);
+        const searchTargetAddr = roadMatch ? roadMatch[1] : cleanAddr;
 
-      geocoder.addressSearch(searchTargetAddr, (result, status) => {
-        if (status === kakao.maps.services.Status.OK && result.length > 0) {
-          const lat = parseFloat(result[0].y);
-          const lng = parseFloat(result[0].x);
-          try {
-            const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
-            cache[locVal] = { lat, lng };
-            cache[searchTargetAddr] = { lat, lng };
-            localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
-          } catch (e) {}
-          finalizeSaveAndSync(lat, lng);
-        } else {
-          // 정제 실패 시 원본 검색 및 읍/면/동 3차 검색 시도
-          geocoder.addressSearch(cleanAddr, (res2, status2) => {
-            if (status2 === kakao.maps.services.Status.OK && res2.length > 0) {
-              const lat2 = parseFloat(res2[0].y);
-              const lng2 = parseFloat(res2[0].x);
-              try {
-                const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
-                cache[locVal] = { lat: lat2, lng: lng2 };
-                cache[cleanAddr] = { lat: lat2, lng: lng2 };
-                localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
-              } catch (e) {}
-              finalizeSaveAndSync(lat2, lng2);
-            } else {
-              // 읍/면/동 단위 3차 검색
-              const broadMatch = cleanAddr.match(/([가-힣]+[시|군|구]\s+[가-힣]+[읍|면|동])/);
-              if (broadMatch) {
-                geocoder.addressSearch(broadMatch[1], (res3, status3) => {
-                  if (status3 === kakao.maps.services.Status.OK && res3.length > 0) {
-                    const lat3 = parseFloat(res3[0].y);
-                    const lng3 = parseFloat(res3[0].x);
-                    try {
-                      const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
-                      cache[locVal] = { lat: lat3, lng: lng3 };
-                      localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
-                    } catch (e) {}
-                    finalizeSaveAndSync(lat3, lng3);
-                  } else {
-                    finalizeSaveAndSync(null, null);
-                  }
-                });
+        geocoder.addressSearch(searchTargetAddr, (result, status) => {
+          if (status === kakao.maps.services.Status.OK && result.length > 0) {
+            const lat = parseFloat(result[0].y);
+            const lng = parseFloat(result[0].x);
+            try {
+              const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
+              cache[locVal] = { lat, lng };
+              cache[searchTargetAddr] = { lat, lng };
+              localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
+            } catch (e) {}
+            finalizeSaveAndSync(lat, lng);
+          } else {
+            // 정제 실패 시 원본 검색 및 읍/면/동 3차 검색 시도
+            geocoder.addressSearch(cleanAddr, (res2, status2) => {
+              if (status2 === kakao.maps.services.Status.OK && res2.length > 0) {
+                const lat2 = parseFloat(res2[0].y);
+                const lng2 = parseFloat(res2[0].x);
+                try {
+                  const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
+                  cache[locVal] = { lat: lat2, lng: lng2 };
+                  cache[cleanAddr] = { lat: lat2, lng: lng2 };
+                  localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
+                } catch (e) {}
+                finalizeSaveAndSync(lat2, lng2);
               } else {
-                finalizeSaveAndSync(null, null);
+                // 읍/면/동 단위 3차 검색
+                const broadMatch = cleanAddr.match(/([가-힣]+[시|군|구]\s+[가-힣]+[읍|면|동])/);
+                if (broadMatch) {
+                  geocoder.addressSearch(broadMatch[1], (res3, status3) => {
+                    if (status3 === kakao.maps.services.Status.OK && res3.length > 0) {
+                      const lat3 = parseFloat(res3[0].y);
+                      const lng3 = parseFloat(res3[0].x);
+                      try {
+                        const cache = JSON.parse(localStorage.getItem('sumokto_geo_cache') || '{}');
+                        cache[locVal] = { lat: lat3, lng: lng3 };
+                        localStorage.setItem('sumokto_geo_cache', JSON.stringify(cache));
+                      } catch (e) {}
+                      finalizeSaveAndSync(lat3, lng3);
+                    } else {
+                      finalizeSaveAndSync(null, null);
+                    }
+                  });
+                } else {
+                  finalizeSaveAndSync(null, null);
+                }
               }
-            }
-          });
+            });
+          }
+        });
+      } else {
+        finalizeSaveAndSync(null, null);
+      }
+    };
+
+    // 0. 자체 좌표 해석 모듈(GeoBadgeResolver) 우선 적용 (도안수목토/아이파크 동별 실측 좌표 0초 매핑)
+    if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.resolveCoordinates === 'function') {
+      window.GeoBadgeResolver.resolveCoordinates(propertyData).then(resolved => {
+        if (resolved && resolved.lat && resolved.lng) {
+          finalizeSaveAndSync(resolved.lat, resolved.lng);
+        } else {
+          tryKakaoGeocode();
         }
-      });
-    } else {
-      finalizeSaveAndSync(null, null);
+      }).catch(() => tryKakaoGeocode());
+      return;
     }
+
+    tryKakaoGeocode();
   },
 
   // 매물 삭제

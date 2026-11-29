@@ -1147,14 +1147,17 @@
         </div>
     </div>
 
+    <!-- Self-Resolving Geo Badge Module -->
+    <script src="js/geo_badge_resolver.js?v=20261130_V8_GEO_RESOLVER"></script>
+
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261130_V7_IMG_HOVER_DEFAULT"></script>
+    <script src="js/app.js?v=20261130_V8_GEO_RESOLVER"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261130_V7_IMG_HOVER_DEFAULT')
+                navigator.serviceWorker.register('/sw.js?v=20261130_V8_GEO_RESOLVER')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

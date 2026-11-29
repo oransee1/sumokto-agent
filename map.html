@@ -724,6 +724,8 @@
     <!-- =================================================== -->
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
+    <!-- Self-Resolving Geo Badge Module -->
+    <script src="js/geo_badge_resolver.js?v=20261130_V8_GEO_RESOLVER"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1337,6 +1339,23 @@
 
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
+            // 0. GeoBadgeResolver 모듈 우선 연동 (동별 정밀 실측 좌표 및 결정적 오프셋 적용)
+            if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.resolveCoordinates === 'function') {
+                window.GeoBadgeResolver.resolveCoordinates(p).then(res => {
+                    if (res && res.lat && res.lng) {
+                        p.lat = res.lat;
+                        p.lng = res.lng;
+                        if (callback) callback(p);
+                    } else {
+                        executeLegacyResolver(p, callback);
+                    }
+                }).catch(() => executeLegacyResolver(p, callback));
+                return;
+            }
+            executeLegacyResolver(p, callback);
+        }
+
+        function executeLegacyResolver(p, callback) {
             const combinedText = ((p.title || '') + ' ' + (p.floor || '') + ' ' + (p.location || '') + ' ' + (p.description || '')).trim();
             const fullText = ((p.title || '') + ' ' + (p.location || '')).trim();
             const addr = (p.location || '').trim();

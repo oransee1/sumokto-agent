@@ -1,12 +1,14 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v57 - 매물 카드 이미지 호버 스타일 기본 상시 적용)
-const CACHE_NAME = 'sumokto-chebol-v57';
+// 도안수목토 재벌부동산 PWA Service Worker (v58 - Self-Resolving Geo Badge Module 탑재)
+const CACHE_NAME = 'sumokto-chebol-v58';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/subscription.html',
+  '/map.html',
   '/data/subscriptions.json',
   '/images/sub_hanulche_thumb.jpg',
   '/css/style.css?v=20261123_V6_RELEASE',
+  '/js/geo_badge_resolver.js',
   '/js/app.js?v=20261124_V3',
   '/js/subscription_modal.js?v=20261124_V21_PERFECT_THUMB',
   '/logo01.png',
