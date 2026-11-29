@@ -5,12 +5,13 @@ const API_DEV_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getR
 const API_DEV_HTTP_URL = 'http://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
 
 // 인증키 마스킹 헬퍼 (로그 및 진단 응답 보안 유지)
-function maskKey(url, key) {
+function maskKey(url, rawKey, encodedKey) {
   if (!url) return '';
-  if (!key) return url;
-  const encoded = encodeURIComponent(key);
-  const masked = key.length > 8 ? `${key.slice(0, 6)}...${key.slice(-4)}` : '***';
-  return url.split(encoded).join(masked).split(key).join(masked);
+  const masked = rawKey && rawKey.length > 8 ? `${rawKey.slice(0, 4)}...${rawKey.slice(-4)}` : '***';
+  let result = url;
+  if (encodedKey) result = result.split(encodedKey).join(masked);
+  if (rawKey) result = result.split(rawKey).join(masked);
+  return result;
 }
 
 // 최근 N개월 YYYYMM 배열 생성 (기본 최근 2~3개월)
@@ -433,51 +434,62 @@ exports.handler = async (event) => {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    // 5분 브라우저 캐시, 15분 CDN 캐시 (재방문/새로고침 시 최신 실거래가 반영 보장)
-    'Cache-Control': 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800',
+    // 실시간 진단 및 최신 거래가 즉시 반영: CDN/브라우저 캐시 방지
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0, s-maxage=0',
+    'Pragma': 'no-cache',
+    'Expires': '0',
   };
 
   const paramLawd = event.queryStringParameters?.lawdCd;
-  const targetLawdCds = paramLawd ? [paramLawd] : ['30170', '30200'];
+  const targetLawdCds = paramLawd
+    ? paramLawd.split(',').map((s) => s.trim()).filter(Boolean)
+    : ['30170', '30200'];
 
   const paramDealYmd = event.queryStringParameters?.dealYmd;
-  const months = paramDealYmd ? [paramDealYmd] : getRecentMonths(3);
+  const months = paramDealYmd
+    ? paramDealYmd.split(',').map((s) => s.trim()).filter(Boolean)
+    : getRecentMonths(3);
 
   const diagnosticCalls = [];
 
   try {
-    const rawKey = event.queryStringParameters?.serviceKey || process.env.DATA_GO_KR_KEY || 'd77739eecbfae8c72dde2268530a2338c6aaf36c8046bc33a7e79d7e742998c7';
-    // 이중 인코딩/디코딩 방지 안전 처리: 퍼센트 인코딩(%) 제거 후 순수 원본 키 확보
-    let cleanKey = (rawKey || '').trim();
+    const rawEnvKey = (event.queryStringParameters?.serviceKey || process.env.DATA_GO_KR_KEY || 'd77739eecbfae8c72dde2268530a2338c6aaf36c8046bc33a7e79d7e742998c7').trim();
+    // 앞뒤 공백 및 개행 제거 후, % 인코딩 상태 판별 및 정규화
+    let rawKey = rawEnvKey;
     try {
-      while (cleanKey.includes('%')) {
-        const decoded = decodeURIComponent(cleanKey);
-        if (decoded === cleanKey) break;
-        cleanKey = decoded;
+      while (rawKey.includes('%')) {
+        const decoded = decodeURIComponent(rawKey);
+        if (decoded === rawKey) break;
+        rawKey = decoded;
       }
     } catch (e) {}
+
+    const keyLength = rawKey.length;
+    const keyMasked = keyLength > 8 ? `${rawKey.slice(0, 4)}...${rawKey.slice(-4)}` : '***';
+    const encodedKey = encodeURIComponent(rawKey);
 
     const fetchTasks = [];
     for (const lawd of targetLawdCds) {
       for (const ym of months) {
         fetchTasks.push(async () => {
-          const callInfo = {
-            lawdCd: lawd,
-            dealYmd: ym,
-            status: null,
-            dealCount: 0,
-            endpoint: 'RTMSDataSvcAptTradeDev',
-            requestUrl: null,
-            resultCode: null,
-            resultMsg: null,
-            error: null,
-          };
-
-          const queryParams = `serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
+          const queryParams = `serviceKey=${encodedKey}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
           const urlHttps = `${API_DEV_URL}?${queryParams}`;
           const urlHttp = `${API_DEV_HTTP_URL}?${queryParams}`;
 
-          callInfo.requestUrl = maskKey(urlHttps, cleanKey);
+          const callInfo = {
+            lawdCd: lawd,
+            dealYmd: ym,
+            endpoint: 'RTMSDataSvcAptTradeDev',
+            requestUrl: maskKey(urlHttps, rawKey, encodedKey),
+            keyLength,
+            keyMasked,
+            httpStatus: null,
+            resultCode: null,
+            resultMsg: null,
+            dealCount: 0,
+            rawSnippet: null,
+            error: null,
+          };
 
           // 1순위: HTTPS 요청
           try {
@@ -485,14 +497,17 @@ exports.handler = async (event) => {
               headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NetlifyFunction/1.0)' },
               signal: AbortSignal.timeout(8000),
             });
-            callInfo.status = res.status;
+            callInfo.httpStatus = res.status;
 
             const xml = await res.text();
+            callInfo.rawSnippet = (xml || '').slice(0, 300).replace(/\s+/g, ' ').trim();
+
             if (xml.includes('<item>')) {
               const items = parseItems(xml);
               callInfo.dealCount = items.length;
               callInfo.resultCode = getTag(xml, ['resultCode', 'returnReasonCode']) || '00';
               callInfo.resultMsg = getTag(xml, ['resultMsg', 'returnAuthMsg', 'errMsg']) || 'NORMAL SERVICE';
+              callInfo.error = null;
               diagnosticCalls.push(callInfo);
               return items;
             } else {
@@ -505,6 +520,7 @@ exports.handler = async (event) => {
               }
             }
           } catch (e) {
+            callInfo.httpStatus = callInfo.httpStatus || 500;
             callInfo.error = `[Dev HTTPS] ${e.message}`;
           }
 
@@ -514,18 +530,21 @@ exports.handler = async (event) => {
               headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NetlifyFunction/1.0)' },
               signal: AbortSignal.timeout(8000),
             });
-            callInfo.status = resHttp.status;
-
             const xmlHttp = await resHttp.text();
+
             if (xmlHttp.includes('<item>')) {
               const items = parseItems(xmlHttp);
+              callInfo.httpStatus = resHttp.status;
               callInfo.dealCount = items.length;
+              callInfo.rawSnippet = (xmlHttp || '').slice(0, 300).replace(/\s+/g, ' ').trim();
               callInfo.resultCode = getTag(xmlHttp, ['resultCode', 'returnReasonCode']) || '00';
               callInfo.resultMsg = getTag(xmlHttp, ['resultMsg', 'returnAuthMsg', 'errMsg']) || 'NORMAL SERVICE';
               callInfo.error = null;
               diagnosticCalls.push(callInfo);
               return items;
-            } else {
+            } else if (!callInfo.rawSnippet) {
+              callInfo.httpStatus = resHttp.status;
+              callInfo.rawSnippet = (xmlHttp || '').slice(0, 300).replace(/\s+/g, ' ').trim();
               const errCode = getTag(xmlHttp, ['returnReasonCode', 'resultCode']);
               const errMsg = getTag(xmlHttp, ['returnAuthMsg', 'resultMsg', 'errMsg']);
               if (errCode || errMsg) {
@@ -632,6 +651,8 @@ exports.handler = async (event) => {
         totalComplexes: Object.keys(summary).length,
         diagnosis: {
           keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
+          keyLength,
+          keyMasked,
           realDealsCount: allDeals.length,
           source: hasRealDeals ? 'MOLIT_REAL_API' : 'FALLBACK_PRESET',
           status: hasRealDeals ? 'SUCCESS' : 'FALLBACK_SERVED',
@@ -673,6 +694,8 @@ exports.handler = async (event) => {
         totalComplexes: Object.keys(filteredFallback).length,
         diagnosis: {
           keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
+          keyLength: typeof keyLength !== 'undefined' ? keyLength : 0,
+          keyMasked: typeof keyMasked !== 'undefined' ? keyMasked : '***',
           realDealsCount: 0,
           source: 'FALLBACK_PRESET',
           status: 'ERROR',
