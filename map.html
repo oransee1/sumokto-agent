@@ -776,7 +776,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V12_REMOVE_4_BADGES"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V13_RIGHT_CLICK_PIN"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1207,22 +1207,27 @@
                 ]
             });
 
-            // 지도 마우스 좌클릭 이벤트 (우클릭 메뉴 닫기 및 '지도에 체크' / '편집이동' 클릭 좌표 즉시 저장)
+            // 지도 마우스 좌클릭 이벤트: 컨텍스트 메뉴 닫기 (마우스 왼쪽 드래그 지도 이동 및 휠 줌 100% 정상 유지)
             kakao.maps.event.addListener(map, 'click', function(mouseEvent) {
                 closeBadgeContextMenu();
+            });
+
+            // 지도 마우스 우클릭 이벤트: '지도에 체크' / '편집이동' 대기 상태 시 우클릭 위치에 배지 설치 및 즉시 일반모드 전환
+            kakao.maps.event.addListener(map, 'rightclick', function(mouseEvent) {
+                closeBadgeContextMenu();
                 if (activePinPropId || activeMovePropId) {
-                    const targetId = activePinPropId || activeMovePropId;
-                    const isMove = !!activeMovePropId;
-                    const lat = mouseEvent.latLng.getLat();
-                    const lng = mouseEvent.latLng.getLng();
-
-                    savePropertyCoordinates(targetId, lat, lng);
-                    cancelMapAction();
-
-                    showBlinkingPoint(lat, lng);
-                    showToast(isMove ? '✅ 배지가 새 위치로 이동되어 즉시 저장되었습니다.' : '✅ 매물 위치가 지도에 고정 저장되었습니다.', 'success');
+                    handleMapPinInstallation(mouseEvent.latLng);
                 }
             });
+
+            // 지도 컨테이너 우클릭 시 브라우저 기본 컨텍스트 메뉴 차단
+            const mapContainerEl = document.getElementById('map');
+            if (mapContainerEl) {
+                mapContainerEl.addEventListener('contextmenu', function(e) {
+                    // 배지 엘리먼트 자체의 contextmenu(showBadgeContextMenu) 외에 지도 배경에서는 브라우저 메뉴 방지
+                    e.preventDefault();
+                });
+            }
 
             // 지도 드래그/줌 변경 완료 시 (idle 이벤트) 실시간 동기화
             kakao.maps.event.addListener(map, 'idle', function() {
@@ -1413,6 +1418,14 @@
         // 대상 4개 배지(도안수목토 101동, 108동, 114동 및 도안아이파크 1502동) 판별 헬퍼
         function isExcludedMapBadge(p) {
             if (!p) return false;
+            // [중요]: 사용자가 직접 '지도에 체크'로 수동 설치/고정한 배지(source: manual_pinned)는 절대 차단하지 않고 정상 표출 유지
+            try {
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                if (customs[p.id] && customs[p.id].source === 'manual_pinned') {
+                    return false;
+                }
+            } catch (e) {}
+
             const text = `${p.title || ''} ${p.floor || ''} ${p.location || ''} ${p.dong || ''} ${p.description || ''}`.replace(/\s+/g, '');
             // 1. 도안수목토아파트 101동, 108동, 114동
             if (text.includes('수목토')) {
@@ -1441,6 +1454,10 @@
                     const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
                     let changed = false;
                     for (const k of Object.keys(data)) {
+                        // 사용자가 직접 '지도에 체크'로 수동 고정한 항목(manual_pinned)은 영구 보존
+                        if (storageKey === 'sumokto_custom_geo_coords_v1' && data[k]?.source === 'manual_pinned') {
+                            continue;
+                        }
                         const valStr = JSON.stringify(data[k] || '') + ' ' + k;
                         if ((valStr.includes('수목토') && (valStr.includes('101동') || valStr.includes('108동') || valStr.includes('114동'))) ||
                             (valStr.includes('아이파크') && valStr.includes('1502동')) ||
@@ -3981,7 +3998,7 @@
             activatePinMode(targetId);
         }
 
-        // '지도에 체크' 대기 모드 활성화
+        // '지도에 체크' 대기 모드 활성화 (마우스 오른쪽 버튼 클릭으로 배지 설치)
         function activatePinMode(targetId) {
             cancelMapAction();
             activePinPropId = targetId;
@@ -3989,11 +4006,11 @@
             if (typeof collapseMobileSheet === 'function' && window.innerWidth < 768) {
                 collapseMobileSheet();
             }
-            showMapActionGuideBar('📍 [지도에 체크] 지도에서 매물이 위치할 건물을 마우스 좌클릭하세요.', '#fbbf24', '#000000');
+            showMapActionGuideBar('📍 [지도에 체크] 지도 위 원하는 위치에 마우스 오른쪽 버튼(우클릭)을 누르세요.', '#fbbf24', '#000000');
             window.addEventListener('keydown', handleActionKeydown);
         }
 
-        // '편집이동' 대기 모드 활성화
+        // '편집이동' 대기 모드 활성화 (마우스 오른쪽 버튼 클릭으로 이동)
         function activateMoveMode(targetId) {
             cancelMapAction();
             activeMovePropId = targetId;
@@ -4001,7 +4018,7 @@
             if (typeof collapseMobileSheet === 'function' && window.innerWidth < 768) {
                 collapseMobileSheet();
             }
-            showMapActionGuideBar('✏️ [편집이동] 지도 위 이동할 새 위치를 마우스 좌클릭하세요.', '#3b82f6', '#ffffff');
+            showMapActionGuideBar('✏️ [편집이동] 지도 위 이동할 새 위치에 마우스 오른쪽 버튼(우클릭)을 누르세요.', '#3b82f6', '#ffffff');
             window.addEventListener('keydown', handleActionKeydown);
         }
 
@@ -4042,6 +4059,45 @@
                 cancelMapAction();
                 showToast('위치 지정이 취소되었습니다.');
             }
+        }
+
+        // [신규 기능]: 지도 마우스 우클릭으로 배지(마크) 설치 및 저장 -> 일반모드 전환 (1~9단계 6, 7, 8단계)
+        function handleMapPinInstallation(latLng) {
+            if (!latLng) return;
+            const targetId = activePinPropId || activeMovePropId;
+            if (!targetId) return;
+
+            const isMove = !!activeMovePropId;
+            const lat = typeof latLng.getLat === 'function' ? latLng.getLat() : Number(latLng.lat);
+            const lng = typeof latLng.getLng === 'function' ? latLng.getLng() : Number(latLng.lng);
+
+            // 7단계: 설치와 동시에 고정 저장 (재접속 시에도 위치 유지)
+            savePropertyCoordinates(targetId, lat, lng);
+
+            // 지도 상 깜빡이는 위치 포인트 표시
+            showBlinkingPoint(lat, lng);
+
+            // 8단계: 설치 완료와 동시에 일반모드로 전환
+            switchToGeneralMode();
+
+            // 완료 알림 토스트
+            showToast(isMove ? '✅ 배지가 새 위치로 이동되어 저장되었습니다. (일반모드로 전환되었습니다)' : '✅ 매물 위치가 지도에 고정 저장되었습니다. (일반모드로 전환되었습니다)', 'success');
+        }
+
+        // 8단계: 설치 완료 후 즉시 일반모드로 전환 (대기 모드 해제 및 관계자 세션 정리)
+        function switchToGeneralMode() {
+            // 위치 지정 대기 모드 해제 및 안내바 제거
+            cancelMapAction();
+
+            // 관계자 인증 세션/스토리지 정리 -> 즉시 일반 사용자 모드로 복귀
+            try {
+                sessionStorage.removeItem('chebol_current_user');
+                localStorage.removeItem('chebol_current_user');
+            } catch (e) {}
+
+            // 관계자 모달 및 배지 컨텍스트 메뉴 닫기
+            closeAdminLoginModal();
+            closeBadgeContextMenu();
         }
 
         // 매물 좌표 영구 저장 (localStorage 및 실시간 동기화)
