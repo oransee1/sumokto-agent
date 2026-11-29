@@ -1150,6 +1150,9 @@
             kakao.maps.event.addListener(map, 'idle', function() {
                 updateVisibleProperties();
                 adjustOverlayVisibilityByZoom();
+                if (typeof debouncedRegionTradeCheck === 'function') {
+                    debouncedRegionTradeCheck();
+                }
             });
 
             // 지도 줌 변경 시 오버레이 가시성 제어
@@ -1189,6 +1192,9 @@
                 if (Array.isArray(complexOverlays)) {
                     complexOverlays.forEach(ov => ov.setMap(null));
                 }
+                if (Array.isArray(dynamicComplexOverlays)) {
+                    dynamicComplexOverlays.forEach(ov => ov.setMap(null));
+                }
                 return;
             }
             const level = map.getLevel();
@@ -1203,6 +1209,9 @@
             const showComplex = level >= 4;
             if (Array.isArray(complexOverlays)) {
                 complexOverlays.forEach(ov => ov.setMap(showComplex ? map : null));
+            }
+            if (Array.isArray(dynamicComplexOverlays)) {
+                dynamicComplexOverlays.forEach(ov => ov.setMap(showComplex ? map : null));
             }
         }
 
@@ -1645,6 +1654,189 @@
             // 줌 레벨에 따라 단지 배지 및 개별 매물 핀 가시성 즉시 동기화
             adjustOverlayVisibilityByZoom();
         }
+
+        // ===================================================
+        // 타 지역/전국 동적 실거래가 배지 캐시 및 상태 관리
+        // ===================================================
+        const lawdTradeCache = new Map(); // lawdCd -> complexes data
+        let dynamicComplexOverlays = [];  // 타 지역 동적 오버레이 목록
+
+        // 단지 중심 좌표 로컬 영구 캐시 (카카오 API 호출 제한 방지)
+        function getCachedComplexCoord(key) {
+            try {
+                const cache = JSON.parse(localStorage.getItem('sumokto_complex_coords') || '{}');
+                return cache[key] || null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function setCachedComplexCoord(key, coord) {
+            try {
+                const cache = JSON.parse(localStorage.getItem('sumokto_complex_coords') || '{}');
+                cache[key] = coord;
+                localStorage.setItem('sumokto_complex_coords', JSON.stringify(cache));
+            } catch (e) {}
+        }
+
+        // 지번 주소 또는 아파트명으로 단지 정중앙 좌표 조회 헬퍼
+        function resolveComplexCenterCoord(region1, region2, umdNm, jibun, aptNm) {
+            return new Promise((resolve) => {
+                // 1. 법정동 + 지번으로 주소 검색 (단지 필지 중심 정밀 좌표)
+                const fullJibunAddr = `${region1} ${region2} ${umdNm} ${jibun}`.trim();
+                if (geocoder && jibun) {
+                    geocoder.addressSearch(fullJibunAddr, function(result, status) {
+                        if (status === kakao.maps.services.Status.OK && result.length > 0) {
+                            return resolve({ lat: parseFloat(result[0].y), lng: parseFloat(result[0].x) });
+                        }
+                        fallbackKeywordSearch();
+                    });
+                } else {
+                    fallbackKeywordSearch();
+                }
+
+                function fallbackKeywordSearch() {
+                    if (kakao.maps.services && kakao.maps.services.Places) {
+                        const places = new kakao.maps.services.Places();
+                        const query = `${region2} ${aptNm}`.trim();
+                        places.keywordSearch(query, function(res, st) {
+                            if (st === kakao.maps.services.Status.OK && res.length > 0) {
+                                return resolve({ lat: parseFloat(res[0].y), lng: parseFloat(res[0].x) });
+                            }
+                            resolve(null);
+                        });
+                    } else {
+                        resolve(null);
+                    }
+                }
+            });
+        }
+
+        // 타 지역 실거래가 배지 렌더링
+        async function renderDynamicRegionComplexBadges(lawdCd, region1, region2) {
+            if (!map) return;
+            let complexes = {};
+
+            // 1. 메모리 캐시 확인
+            if (lawdTradeCache.has(lawdCd)) {
+                complexes = lawdTradeCache.get(lawdCd);
+            } else {
+                try {
+                    const res = await fetch(`/.netlify/functions/apt-trade?lawdCd=${lawdCd}&v=20261129_dynamic`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        complexes = json.complexes || {};
+                        lawdTradeCache.set(lawdCd, complexes);
+                    }
+                } catch (e) {
+                    console.warn(`[동적 시세] ${lawdCd} 실거래가 조회 실패:`, e);
+                }
+            }
+
+            const complexList = Object.values(complexes);
+            if (complexList.length === 0) {
+                dynamicComplexOverlays.forEach(ov => ov.setMap(null));
+                dynamicComplexOverlays = [];
+                return;
+            }
+
+            // 거래량 많은 상위 주요 단지 위주로 선별 (최대 10개)
+            complexList.sort((a, b) => (b.dealCount3m || 0) - (a.dealCount3m || 0));
+            const targetComplexes = complexList.slice(0, 10);
+
+            // 기존 동적 오버레이 정리
+            dynamicComplexOverlays.forEach(ov => ov.setMap(null));
+            dynamicComplexOverlays = [];
+
+            const bounds = map.getBounds();
+
+            for (const c of targetComplexes) {
+                const aptNm = c.aptNm;
+                const umdNm = c.umdNm || '';
+                const jibun = c.jibun || '';
+                const cacheKey = `${lawdCd}_${aptNm}_${umdNm}`;
+
+                let coord = getCachedComplexCoord(cacheKey);
+                if (!coord && geocoder) {
+                    coord = await resolveComplexCenterCoord(region1, region2, umdNm, jibun, aptNm);
+                    if (coord) {
+                        setCachedComplexCoord(cacheKey, coord);
+                    }
+                }
+
+                if (!coord || !coord.lat || !coord.lng) continue;
+
+                const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
+                if (bounds && !bounds.contain(latlng)) continue;
+
+                const listingCount = countOwnListings(allProperties, [aptNm]);
+                const priceText = c.latestPriceText || '시세조회중';
+
+                const el = document.createElement('div');
+                el.className = 'complex-badge';
+                el.innerHTML = `
+                    <div class="complex-badge-top">
+                        <div class="complex-badge-name">${aptNm}</div>
+                        <div class="complex-badge-price">${priceText}</div>
+                    </div>
+                    <div class="complex-badge-bottom">매물 ${listingCount}건</div>
+                `;
+                el.title = `${region1} ${region2} ${umdNm} ${aptNm} | 실거래 ${c.latestArea || ''}㎡ (${c.latestDate || ''})`;
+
+                el.addEventListener('click', () => {
+                    map.setLevel(3, { animate: true });
+                    map.panTo(latlng);
+                    handleComplexBadgeClick(aptNm);
+                });
+
+                // xAnchor: 0.5, yAnchor: 0.5 중앙 정렬
+                const overlay = new kakao.maps.CustomOverlay({
+                    position: latlng,
+                    content: el,
+                    xAnchor: 0.5,
+                    yAnchor: 0.5,
+                    zIndex: 45,
+                });
+
+                const showComplex = map.getLevel() >= 4;
+                overlay.setMap(showComplex ? map : null);
+                dynamicComplexOverlays.push(overlay);
+            }
+        }
+
+        // 지도 중심 좌표 기반 법정동코드(LAWD_CD) 자동 추출 및 동적 시세 배지 처리 (debounce 500ms)
+        const debouncedRegionTradeCheck = debounce(function() {
+            if (!map) return;
+            if (currentViewMode === 'SUBSCRIPTION') return;
+            const level = map.getLevel();
+            if (level <= 3) {
+                dynamicComplexOverlays.forEach(ov => ov.setMap(null));
+                return;
+            }
+
+            const center = map.getCenter();
+            if (!geocoder || typeof geocoder.coord2RegionCode !== 'function') return;
+
+            geocoder.coord2RegionCode(center.getLng(), center.getLat(), function(result, status) {
+                if (status !== kakao.maps.services.Status.OK || !result || result.length === 0) return;
+
+                const bRegion = result.find(r => r.region_type === 'B') || result[0];
+                if (!bRegion || !bRegion.code) return;
+
+                const lawdCd = bRegion.code.substring(0, 5);
+                const region1 = bRegion.region_1depth_name || '';
+                const region2 = bRegion.region_2depth_name || '';
+
+                // 대전 서구(30170)나 유성구(30200)인 경우 도안동 마스터 배지가 이미 관리하므로 동적 배지만 초기화
+                if (lawdCd === '30170' || lawdCd === '30200') {
+                    dynamicComplexOverlays.forEach(ov => ov.setMap(null));
+                    dynamicComplexOverlays = [];
+                    return;
+                }
+
+                renderDynamicRegionComplexBadges(lawdCd, region1, region2);
+            });
+        }, 500);
 
         // 3. 필터 적용 및 지도 동기화
         function applyFilters() {

@@ -42,6 +42,8 @@ function parseItems(xml) {
 
     const aptNm = getTag(block, ['aptNm', '아파트']);
     const umdNm = getTag(block, ['umdNm', '법정동']);
+    const jibun = getTag(block, ['jibun', '지번']);
+    const sggCd = getTag(block, ['sggCd', '시군구코드']);
     const dealAmountStr = getTag(block, ['dealAmount', '거래금액']).replace(/,/g, '');
     const dealAmount = parseInt(dealAmountStr, 10); // 단위: 만원
     const excluUseAr = parseFloat(getTag(block, ['excluUseAr', '전용면적']) || '0');
@@ -54,6 +56,8 @@ function parseItems(xml) {
     items.push({
       aptNm,
       umdNm,
+      jibun,
+      sggCd,
       dealAmount,
       excluUseAr,
       dealDate: `${year}-${month}-${day}`,
@@ -74,6 +78,7 @@ const FALLBACK_COMPLEX_DATA = {
   '도안수목토': {
     aptNm: '도안수목토',
     umdNm: '도안동',
+    jibun: '1358',
     dealCount3m: 5,
     latestPrice: 51000,
     latestPriceText: '5.1억',
@@ -85,6 +90,7 @@ const FALLBACK_COMPLEX_DATA = {
   '도안아이파크': {
     aptNm: '도안아이파크',
     umdNm: '상대동',
+    jibun: '464',
     dealCount3m: 6,
     latestPrice: 68000,
     latestPriceText: '6.8억',
@@ -96,6 +102,7 @@ const FALLBACK_COMPLEX_DATA = {
   '트리풀시티레이크포레': {
     aptNm: '트리풀시티 레이크포레',
     umdNm: '도안동',
+    jibun: '2354',
     dealCount3m: 8,
     latestPrice: 65000,
     latestPriceText: '6.5억',
@@ -107,6 +114,7 @@ const FALLBACK_COMPLEX_DATA = {
   '도안리슈빌': {
     aptNm: '도안리슈빌',
     umdNm: '도안동',
+    jibun: '1369',
     dealCount3m: 4,
     latestPrice: 53000,
     latestPriceText: '5.3억',
@@ -178,8 +186,12 @@ exports.handler = async (event) => {
         grouped[key] = {
           aptNm: key,
           umdNm: deal.umdNm,
+          jibun: deal.jibun,
           deals: [],
         };
+      }
+      if (!grouped[key].jibun && deal.jibun) {
+        grouped[key].jibun = deal.jibun;
       }
       grouped[key].deals.push(deal);
     }
@@ -195,6 +207,7 @@ exports.handler = async (event) => {
       summary[key] = {
         aptNm: key,
         umdNm: data.umdNm,
+        jibun: data.jibun || '',
         dealCount3m: data.deals.length,
         latestPrice: latest.dealAmount,
         latestPriceText: formatEok(latest.dealAmount),
@@ -205,13 +218,16 @@ exports.handler = async (event) => {
       };
     }
 
-    // 만약 국토부 API 외부 서버 장애로 조회된 거래가 없을 경우 도안동 주요 단지 공인 기준 시세 자동 보강
-    for (const [fallbackKey, fallbackInfo] of Object.entries(FALLBACK_COMPLEX_DATA)) {
-      const alreadyHas = Object.keys(summary).some((k) =>
-        k.replace(/\s+/g, '').includes(fallbackKey)
-      );
-      if (!alreadyHas) {
-        summary[fallbackInfo.aptNm] = fallbackInfo;
+    // 대전 서구/유성구 조회 시 또는 결과가 없을 때 도안동 주요 단지 공인 기준 시세 자동 보강
+    const isDaejeonDoan = targetLawdCds.some(cd => cd === '30170' || cd === '30200');
+    if (isDaejeonDoan) {
+      for (const [fallbackKey, fallbackInfo] of Object.entries(FALLBACK_COMPLEX_DATA)) {
+        const alreadyHas = Object.keys(summary).some((k) =>
+          k.replace(/\s+/g, '').includes(fallbackKey)
+        );
+        if (!alreadyHas) {
+          summary[fallbackInfo.aptNm] = fallbackInfo;
+        }
       }
     }
 
