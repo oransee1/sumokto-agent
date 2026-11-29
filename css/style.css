@@ -155,3 +155,12 @@ header nav a {
   white-space: nowrap !important;
   flex-shrink: 0;
 }
+
+/* Mobile (<= 768px): Hide 'Pin on Map' Action Button */
+@media (max-width: 768px) {
+  .btn-map-pin-action,
+  #mobMapPinBtn,
+  button[onclick*="startPinOnMap"] {
+    display: none !important;
+  }
+}

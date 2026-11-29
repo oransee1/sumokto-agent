@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v64 - 새로고침 및 재방문 시 수동 고정 배지 영구 복원 유지)
-const CACHE_NAME = 'sumokto-chebol-v64';
+// 도안수목토 재벌부동산 PWA Service Worker (v65 - 모바일 최신 동기화 및 모바일 체크 버튼 숨김)
+const CACHE_NAME = 'sumokto-chebol-v65';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,17 +7,17 @@ const STATIC_ASSETS = [
   '/map.html',
   '/data/subscriptions.json',
   '/images/sub_hanulche_thumb.jpg',
-  '/css/style.css?v=20261123_V6_RELEASE',
-  '/js/geo_badge_resolver.js',
-  '/js/app.js?v=20261124_V3',
-  '/js/subscription_modal.js?v=20261124_V21_PERFECT_THUMB',
+  '/css/style.css?v=20261130_V15_MOBILE_SYNC',
+  '/js/geo_badge_resolver.js?v=20261130_V15_MOBILE_SYNC',
+  '/js/app.js?v=20261130_V15_MOBILE_SYNC',
+  '/js/subscription_modal.js',
   '/logo01.png',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];
 
-// 서비스 워커 설치
+// 서비스 워커 설치 (대기 없이 즉시 활성화: skipWaiting)
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -30,7 +30,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// 서비스 워커 활성화 및 구버전 캐시 정리
+// 서비스 워커 활성화 및 구버전 캐시 즉시 삭제 (clients.claim)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keyList) => {

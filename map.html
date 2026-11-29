@@ -288,6 +288,15 @@
         body.map-pinning-active .custom-price-marker {
             pointer-events: none !important;
         }
+
+        /* 모바일 환경(<= 768px): '지도에 체크' 버튼 완전 숨김 및 일반 모드 유지 */
+        @media (max-width: 768px) {
+            .btn-map-pin-action,
+            #mobMapPinBtn,
+            button[onclick*="startPinOnMap"] {
+                display: none !important;
+            }
+        }
     </style>
 </head>
 <body class="bg-dark-bg text-white h-screen flex flex-col select-none">
@@ -459,8 +468,8 @@
                         <span id="deskDetailId" class="text-[10px] text-gray-400 font-mono hidden sm:inline">PROP-000000</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <!-- [지도에 체크] 버튼 (관계자 전용 지도 배지 위치 고정) -->
-                        <button type="button" onclick="startPinOnMap()" title="지도 위 클릭하여 배지 위치 지정/고정 (관계자 전용)" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 text-xs font-bold transition-all shadow-sm">
+                        <!-- [지도에 체크] 버튼 (관계자 전용 지도 배지 위치 고정 - PC 전용) -->
+                        <button type="button" onclick="startPinOnMap()" title="지도 위 클릭하여 배지 위치 지정/고정 (관계자 전용)" class="btn-map-pin-action hidden md:flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-amber-200 border border-amber-500/40 text-xs font-bold transition-all shadow-sm">
                             <span>📍 지도에 체크</span>
                         </button>
                         <!-- 공유 버튼 -->
@@ -657,10 +666,6 @@
                         <span>매물 목록</span>
                     </button>
                     <div class="flex items-center gap-1.5">
-                        <!-- [지도에 체크] 버튼 (관계자 전용 지도 배지 위치 고정) -->
-                        <button type="button" onclick="startPinOnMap()" title="지도 위 클릭하여 배지 위치 지정/고정 (관계자 전용)" class="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-bold border border-amber-500/40 transition-all">
-                            <span>📍 지도에 체크</span>
-                        </button>
                         <span id="mobDetailDealBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-carrot text-white">매매</span>
                         <button type="button" onclick="closeDetailPanel()" class="w-6 h-6 rounded-full bg-zinc-800 text-gray-300 flex items-center justify-center">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -776,7 +781,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V14_PERMANENT_PIN"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V15_MOBILE_SYNC"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1503,6 +1508,59 @@
                         localStorage.setItem(storageKey, JSON.stringify(data));
                     }
                 });
+            } catch (e) {}
+        })();
+
+        // [모바일 및 첫 방문 동기화]: PC에서 확정한 배지 좌표를 기본 시드로 주입하여 첫 방문 시에도 동일 표출 보장
+        (function initCustomCoordsSeed() {
+            try {
+                const deletedIds = JSON.parse(localStorage.getItem('chebol_deleted_property_ids') || '[]');
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                let changed = false;
+
+                const defaultSeeds = {
+                    'PROP-267480': { lat: 36.32040, lng: 127.34610, title: '도안수목토아파트 108동 2104호', dong: '108동' },
+                    'PROP-717566': { lat: 36.32040, lng: 127.34705, title: '도안수목토아파트 101동 203호', dong: '101동' },
+                    'PROP-812414': { lat: 36.32120, lng: 127.34705, title: '도안아이파크아파트 1502동 1903호', dong: '1502동' }
+                };
+
+                for (const [id, seed] of Object.entries(defaultSeeds)) {
+                    if (!deletedIds.includes(id) && !customs[id]) {
+                        const auxKey = `${seed.title || ''}_${seed.dong || ''}_대전광역시서구도안동`.replace(/\s+/g, '');
+                        const record = {
+                            lat: seed.lat,
+                            lng: seed.lng,
+                            source: 'manual_pinned',
+                            pinned: true,
+                            targetId: id,
+                            auxKey,
+                            updatedAt: Date.now()
+                        };
+                        customs[id] = record;
+                        if (auxKey && !customs['aux_' + auxKey]) {
+                            customs['aux_' + auxKey] = record;
+                        }
+                        changed = true;
+                    }
+                }
+
+                // 도안수목토 114동 보조 키 시드 (108동 기준 좌측 2동 실측 위치)
+                const aux114Key = '도안수목토아파트_114동_대전광역시서구도안동'.replace(/\s+/g, '');
+                if (!customs['aux_' + aux114Key]) {
+                    customs['aux_' + aux114Key] = {
+                        lat: 36.32010,
+                        lng: 127.34440,
+                        source: 'manual_pinned',
+                        pinned: true,
+                        auxKey: aux114Key,
+                        updatedAt: Date.now()
+                    };
+                    changed = true;
+                }
+
+                if (changed) {
+                    localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
+                }
             } catch (e) {}
         })();
 
@@ -4015,8 +4073,13 @@
             }
         }
 
-        // 매물 상세 정보 창 상단 '지도에 체크' 클릭 진입점
+        // 매물 상세 정보 창 상단 '지도에 체크' 클릭 진입점 (PC 데스크톱 전용)
         function startPinOnMap() {
+            // 모바일 환경은 일반 모드이므로 '지도에 체크' 기능 완전 비활성화
+            if (window.innerWidth <= 768) {
+                showToast('배지 위치 지정은 PC 데스크톱 환경에서만 지원됩니다.', 'info');
+                return;
+            }
             if (!activePropertyId) {
                 showToast('선택된 매물이 없습니다. 매물을 먼저 선택해주세요.', 'error');
                 return;
@@ -4208,9 +4271,11 @@
             }
         }
 
-        // 배지 우클릭 컨텍스트 메뉴 표시
+        // 배지 우클릭 컨텍스트 메뉴 표시 (PC 데스크톱 전용)
         function showBadgeContextMenu(e, propId) {
             closeBadgeContextMenu();
+            // 모바일 환경은 일반 모드이므로 배지 편집 컨텍스트 메뉴 비활성화
+            if (window.innerWidth <= 768) return;
             const p = allProperties.find(x => x.id === propId);
             const title = p ? p.title : propId;
 
@@ -4656,8 +4721,11 @@
             };
         }
 
-        // 모바일 PWA 및 서비스 워커 최신 캐시 강제 갱신
+        // 모바일 PWA 및 서비스 워커 최신 캐시 강제 갱신 (인앱/모바일 캐시 즉시 탈피)
         if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js?v=20261130_V15_MOBILE_SYNC').then(function(reg) {
+                reg.update();
+            }).catch(function(err) {});
             navigator.serviceWorker.getRegistrations().then(function(registrations) {
                 for (var r of registrations) {
                     r.update();
