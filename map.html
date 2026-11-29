@@ -1275,8 +1275,11 @@
             // 2순위: GitHub Raw URL fetch (GitHub 커밋 즉시 실시간 동기화)
             if (loaded.length === 0) {
                 try {
-                    const rawUrl = `https://raw.githubusercontent.com/oransee1/sumokto-agent/main/data/properties.json?t=${Date.now()}`;
-                    const res = await fetch(rawUrl, { cache: 'no-store' });
+                    const activeRepo = localStorage.getItem('chebol_last_synced_repo') || 'oransee3/SuMokTo-Webpage';
+                    let res = await fetch(`https://raw.githubusercontent.com/${activeRepo}/main/data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
+                    if (!res.ok && activeRepo !== 'oransee1/sumokto-agent') {
+                        res = await fetch(`https://raw.githubusercontent.com/oransee1/sumokto-agent/main/data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
+                    }
                     if (res.ok) {
                         const json = await res.json();
                         const items = Array.isArray(json) ? json : (json.data || []);

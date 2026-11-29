@@ -353,7 +353,7 @@ const CSVParser = {
 // ==========================================
 const GitHubSyncManager = {
   KEY_GITHUB_TOKEN: 'chebol_github_token',
-  REPO: 'oransee1/sumokto-agent',
+  REPO: localStorage.getItem('chebol_last_synced_repo') || 'oransee3/SuMokTo-Webpage',
   cachedServerToken: '',
 
   getToken() {
@@ -362,6 +362,29 @@ const GitHubSyncManager = {
 
   setToken(token) {
     localStorage.setItem(this.KEY_GITHUB_TOKEN, token.trim());
+  },
+
+  async detectRepo(token) {
+    if (!token) return this.REPO;
+    try {
+      const uRes = await fetch('https://api.github.com/user', {
+        headers: {
+          'Authorization': `token ${token}`,
+          'Accept': 'application/vnd.github.v3+json'
+        }
+      });
+      if (uRes.ok) {
+        const uData = await uRes.json();
+        const username = uData.login;
+        if (username === 'oransee3') {
+          return 'oransee3/SuMokTo-Webpage';
+        }
+        if (username === 'oransee1') {
+          return 'oransee1/sumokto-agent';
+        }
+      }
+    } catch (e) {}
+    return this.REPO;
   },
 
   async init() {
@@ -417,8 +440,12 @@ const GitHubSyncManager = {
     }
 
     try {
+      const targetRepo = await this.detectRepo(token);
+      this.REPO = targetRepo;
+      localStorage.setItem('chebol_last_synced_repo', targetRepo);
+
       const path = 'data/properties.json';
-      const url = `https://api.github.com/repos/${this.REPO}/contents/${path}`;
+      const url = `https://api.github.com/repos/${targetRepo}/contents/${path}`;
 
       // 1) 기존 파일 SHA 조회
       let sha = null;
@@ -455,9 +482,9 @@ const GitHubSyncManager = {
       });
 
       if (putRes.ok) {
-        console.log('Successfully committed to GitHub repository via API');
+        console.log(`Successfully committed to GitHub repository (${targetRepo}) via API`);
         if (typeof UI !== 'undefined' && UI.showToast) {
-          UI.showToast('✅ GitHub 저장소에 최신 매물이 성공적으로 동기화되었습니다!', 'success');
+          UI.showToast(`✅ GitHub(${targetRepo}) 저장소에 최신 매물이 성공적으로 동기화되었습니다!`, 'success');
         }
         return true;
       } else {
@@ -465,7 +492,7 @@ const GitHubSyncManager = {
         console.error('GitHub API error:', putRes.status, errData);
         if (putRes.status === 403 || (errData && errData.message && (errData.message.includes('Permission') || errData.message.includes('denied')))) {
           if (typeof UI !== 'undefined' && UI.showToast) {
-            UI.showToast('⚠️ GitHub 저장소 쓰기 권한이 없는 계정의 토큰입니다. (매물은 로컬에 안전하게 영구 저장되어 새로고침 후에도 유지됩니다)', 'warning');
+            UI.showToast(`⚠️ GitHub 저장소(${targetRepo}) 쓰기 권한이 없는 토큰입니다. (매물은 로컬에 안전하게 영구 저장되어 새로고침 후에도 유지됩니다)`, 'warning');
           }
         } else if (errData && errData.message && errData.message.includes('Bad credentials')) {
           localStorage.removeItem(this.KEY_GITHUB_TOKEN);
@@ -605,15 +632,20 @@ const PropertyManager = {
       const modifiedMap = this.getModifiedMap();
       const addedProps = this.getAddedProperties();
 
-      // 1순위: GitHub Raw URL (GitHub 커밋 즉시 0.1초 만에 전 세계 실시간 반영)
-      const rawUrl = `https://raw.githubusercontent.com/oransee1/sumokto-agent/main/data/properties.json?t=${Date.now()}`;
-      let res = await fetch(rawUrl, { cache: 'no-store' });
+      // 1순위: 활성 GitHub 저장소 Raw URL (GitHub 커밋 즉시 0.1초 만에 전 세계 실시간 반영)
+      const activeRepo = localStorage.getItem('chebol_last_synced_repo') || (typeof GitHubSyncManager !== 'undefined' && GitHubSyncManager.REPO) || 'oransee3/SuMokTo-Webpage';
+      let res = await fetch(`https://raw.githubusercontent.com/${activeRepo}/main/data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
 
-      // 2순위: Vercel/Netlify 정적 파일
+      // 2순위: 백업 저장소 Raw URL (oransee1/sumokto-agent)
+      if (!res.ok && activeRepo !== 'oransee1/sumokto-agent') {
+        res = await fetch(`https://raw.githubusercontent.com/oransee1/sumokto-agent/main/data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
+      }
+
+      // 3순위: Netlify 정적 파일
       if (!res.ok) {
         res = await fetch(`data/properties.json?t=${Date.now()}`, { cache: 'no-store' });
       }
-      // 3순위: 백엔드 API
+      // 4순위: 백엔드 API
       if (!res.ok) {
         res = await fetch(`/api/properties?t=${Date.now()}`, { cache: 'no-store' });
       }
@@ -2306,6 +2338,7 @@ const UI = {
     document.getElementById('propertyFormId').value = '';
     document.getElementById('propertyModalTitle').textContent = '신규 매물 등록 (관계자)';
     if (document.getElementById('propFloorType')) document.getElementById('propFloorType').value = '';
+    if (document.getElementById('propFeatured')) document.getElementById('propFeatured').checked = true; // 신규 등록 매물은 추천 매물 섹션에 기본 노출
     
     // 매물 소개 이미지 초기화 및 세대 평면도 자동 매칭
     this.currentGalleryImages = [];
