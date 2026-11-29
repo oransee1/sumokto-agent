@@ -776,7 +776,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V13_RIGHT_CLICK_PIN"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V14_PERMANENT_PIN"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1387,12 +1387,21 @@
                 loaded = BACKUP_PROPERTIES.filter(p => !deletedIds.includes(p.id));
             }
 
-            // 사용자가 실제로 등록한 매물만 정확히 반영 (삭제된 매물 배제 & 사용자 최신 수정사항 우선 병합)
+            // 사용자가 실제로 등록한 매물만 정확히 반영 (삭제된 매물 배제 & 사용자 최신 수정사항 및 수동 고정 좌표 우선 병합)
             allProperties = loaded.filter(p => !deletedIds.includes(p.id)).map(p => {
-                if (modifiedMap[p.id]) {
-                    return { ...p, ...modifiedMap[p.id] };
+                let item = { ...p };
+                if (modifiedMap[item.id]) {
+                    item = { ...item, ...modifiedMap[item.id] };
                 }
-                return p;
+                // [영구 복원]: 새로고침/재방문 시에도 수동 고정 좌표(manual_pinned) 즉시 매물 객체에 덮어쓰기 복원
+                const custom = getCustomPinnedCoord(item);
+                if (custom) {
+                    item.lat = Number(custom.lat);
+                    item.lng = Number(custom.lng);
+                    item.pinned = true;
+                    item.source = 'manual_pinned';
+                }
+                return item;
             });
 
             // 각 매물의 좌표 결정 (동별 정밀 건물 좌표 우선 매핑)
@@ -1415,16 +1424,40 @@
             }
         });
 
+        // 매물 식별 보조 키(Secondary Key: 제목 + 동 + 위치) 생성 헬퍼
+        function getPropertyAuxKey(p) {
+            if (!p) return '';
+            return `${p.title || ''}_${p.dong || ''}_${p.location || ''}`.replace(/\s+/g, '');
+        }
+
+        // [영구 복원 헬퍼]: 수동 고정 배지 좌표 조회 (ID 매칭 및 보조 키 매칭 2중 지원)
+        function getCustomPinnedCoord(p) {
+            if (!p) return null;
+            try {
+                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
+                // 1. 고유 ID 매칭
+                if (p.id && customs[p.id] && Number.isFinite(Number(customs[p.id].lat)) && Number.isFinite(Number(customs[p.id].lng))) {
+                    if (customs[p.id].source === 'manual_pinned' || customs[p.id].pinned) {
+                        return customs[p.id];
+                    }
+                }
+                // 2. 보조 키 매칭
+                const auxKey = getPropertyAuxKey(p);
+                if (auxKey && customs['aux_' + auxKey] && Number.isFinite(Number(customs['aux_' + auxKey].lat)) && Number.isFinite(Number(customs['aux_' + auxKey].lng))) {
+                    return customs['aux_' + auxKey];
+                }
+            } catch (e) {}
+            return null;
+        }
+
         // 대상 4개 배지(도안수목토 101동, 108동, 114동 및 도안아이파크 1502동) 판별 헬퍼
         function isExcludedMapBadge(p) {
             if (!p) return false;
-            // [중요]: 사용자가 직접 '지도에 체크'로 수동 설치/고정한 배지(source: manual_pinned)는 절대 차단하지 않고 정상 표출 유지
-            try {
-                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
-                if (customs[p.id] && customs[p.id].source === 'manual_pinned') {
-                    return false;
-                }
-            } catch (e) {}
+            // [중요]: 사용자가 직접 '지도에 체크'로 수동 설치/고정한 배지(source: manual_pinned 또는 pinned)는 절대 차단하지 않고 정상 표출 유지
+            const custom = getCustomPinnedCoord(p);
+            if (custom) {
+                return false;
+            }
 
             const text = `${p.title || ''} ${p.floor || ''} ${p.location || ''} ${p.dong || ''} ${p.description || ''}`.replace(/\s+/g, '');
             // 1. 도안수목토아파트 101동, 108동, 114동
@@ -1454,8 +1487,8 @@
                     const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
                     let changed = false;
                     for (const k of Object.keys(data)) {
-                        // 사용자가 직접 '지도에 체크'로 수동 고정한 항목(manual_pinned)은 영구 보존
-                        if (storageKey === 'sumokto_custom_geo_coords_v1' && data[k]?.source === 'manual_pinned') {
+                        // [핵심]: 사용자가 직접 '지도에 체크'로 수동 설치/고정한 항목(manual_pinned 또는 pinned)은 어떤 스토리지에서도 영구 보존!
+                        if (data[k]?.source === 'manual_pinned' || data[k]?.pinned) {
                             continue;
                         }
                         const valStr = JSON.stringify(data[k] || '') + ' ' + k;
@@ -1475,24 +1508,24 @@
 
         // 대한민국 전역 매물 카카오 Geocoder 실시간 좌표 변환 및 캐시 연동
         function resolvePropertyCoordinates(p, callback) {
-            // [4개 배지 삭제]: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동은 지도 배지 좌표 주입 완전 차단
+            // [최우선 0순위: 관리자가 '지도에 체크' 또는 '편집이동'으로 고정한 수동 좌표 100% 최우선 복원]
+            const custom = getCustomPinnedCoord(p);
+            if (custom) {
+                p.lat = Number(custom.lat);
+                p.lng = Number(custom.lng);
+                p.pinned = true;
+                p.source = 'manual_pinned';
+                if (callback) callback(p);
+                return;
+            }
+
+            // [4개 배지 삭제]: 수동 고정되지 않은 경우에만 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동 자동 배지 생성 완전 차단
             if (isExcludedMapBadge(p)) {
                 p.lat = null;
                 p.lng = null;
                 if (callback) callback(p);
                 return;
             }
-
-            // [최우선 0순위: 관리자가 '지도에 체크' 또는 '편집이동'으로 고정한 커스텀 좌표 확인]
-            try {
-                const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
-                if (p.id && customs[p.id] && Number.isFinite(Number(customs[p.id].lat)) && Number.isFinite(Number(customs[p.id].lng))) {
-                    p.lat = Number(customs[p.id].lat);
-                    p.lng = Number(customs[p.id].lng);
-                    if (callback) callback(p);
-                    return;
-                }
-            } catch (e) {}
 
             // 0. GeoBadgeResolver 모듈 우선 연동 (동별 정밀 실측 좌표 및 결정적 오프셋 적용)
             if (window.GeoBadgeResolver && typeof window.GeoBadgeResolver.resolveCoordinates === 'function') {
@@ -4100,23 +4133,38 @@
             closeBadgeContextMenu();
         }
 
-        // 매물 좌표 영구 저장 (localStorage 및 실시간 동기화)
+        // 매물 좌표 영구 저장 (localStorage 및 실시간 동기화 - 새로고침/재방문 시 100% 영구 복원)
         function savePropertyCoordinates(targetId, lat, lng) {
             if (!targetId || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
             lat = Number(Number(lat).toFixed(6));
             lng = Number(Number(lng).toFixed(6));
 
-            // 1. sumokto_custom_geo_coords_v1에 저장 (수동 고정 manual_pinned)
+            const targetProp = allProperties.find(x => x.id === targetId);
+            const auxKey = targetProp ? getPropertyAuxKey(targetProp) : '';
+            const coordRecord = {
+                lat,
+                lng,
+                source: 'manual_pinned',
+                pinned: true,
+                targetId,
+                auxKey,
+                updatedAt: Date.now()
+            };
+
+            // 1. sumokto_custom_geo_coords_v1에 저장 (수동 고정 manual_pinned 영구 보관 - ID 및 보조 키 동시 보존)
             try {
                 const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
-                customs[targetId] = { lat, lng, source: 'manual_pinned', updatedAt: Date.now() };
+                customs[targetId] = coordRecord;
+                if (auxKey) {
+                    customs['aux_' + auxKey] = coordRecord;
+                }
                 localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
             } catch (e) {}
 
-            // 2. chebol_modified_properties에 저장
+            // 2. chebol_modified_properties에 저장 (pinned: true 영구 반영)
             try {
                 const modifiedMap = JSON.parse(localStorage.getItem('chebol_modified_properties') || '{}');
-                modifiedMap[targetId] = { ...(modifiedMap[targetId] || {}), lat, lng };
+                modifiedMap[targetId] = { ...(modifiedMap[targetId] || {}), lat, lng, source: 'manual_pinned', pinned: true };
                 localStorage.setItem('chebol_modified_properties', JSON.stringify(modifiedMap));
             } catch (e) {}
 
@@ -4127,6 +4175,8 @@
                 if (item) {
                     item.lat = lat;
                     item.lng = lng;
+                    item.pinned = true;
+                    item.source = 'manual_pinned';
                     localStorage.setItem('chebol_properties_data', JSON.stringify(propList));
                 }
             } catch (e) {}
@@ -4138,6 +4188,8 @@
                     if (found) {
                         found.lat = lat;
                         found.lng = lng;
+                        found.pinned = true;
+                        found.source = 'manual_pinned';
                     }
                 }
             });
@@ -4266,13 +4318,17 @@
                 }
             } catch (e) {}
 
-            // 4. sumokto_custom_geo_coords_v1에서 제거
+            // 4. sumokto_custom_geo_coords_v1에서 제거 (ID 및 보조 키 동시 완전 삭제)
             try {
                 const customs = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
-                if (customs[targetId]) {
-                    delete customs[targetId];
-                    localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
+                const p = allProperties.find(x => x.id === targetId);
+                const auxKey = p ? getPropertyAuxKey(p) : '';
+                if (customs[targetId]) delete customs[targetId];
+                if (auxKey && customs['aux_' + auxKey]) delete customs['aux_' + auxKey];
+                for (const k of Object.keys(customs)) {
+                    if (customs[k]?.targetId === targetId) delete customs[k];
                 }
+                localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customs));
             } catch (e) {}
 
             // 5. chebol_modified_properties에서 제거

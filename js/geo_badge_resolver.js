@@ -81,10 +81,14 @@ const GeoBadgeResolver = (() => {
         localStorage.setItem(DONG_ANCHORS_STORAGE_KEY, JSON.stringify(anchors));
       }
 
-      // 2) 커스텀 좌표 스토리지 정화 (수목토 101/108/114동 및 아이파크 1502동 배지 삭제 반영)
+      // 2) 커스텀 좌표 스토리지 정화 (수목토 101/108/114동 및 아이파크 1502동 배지 삭제 반영 - 단, 수동 고정 배지는 영구 보존)
       const customs = JSON.parse(localStorage.getItem(CUSTOM_COORD_STORAGE_KEY) || '{}');
       let customChanged = false;
       for (const k of Object.keys(customs)) {
+        // [중요]: 사용자가 직접 '지도에 체크'로 수동 설치/고정한 배지(source: manual_pinned 또는 pinned: true)는 절대 삭제하지 않고 영구 보존
+        if (customs[k]?.source === 'manual_pinned' || customs[k]?.pinned) {
+          continue;
+        }
         const valStr = JSON.stringify(customs[k] || '') + ' ' + k;
         if ((valStr.includes('수목토') && (valStr.includes('101동') || valStr.includes('108동') || valStr.includes('114동'))) ||
             (valStr.includes('아이파크') && valStr.includes('1502동')) ||
@@ -346,7 +350,27 @@ const GeoBadgeResolver = (() => {
     const customCoords = loadCustomCoords();
     const existingBadges = options.existingBadges || [];
 
-    // [대상 4개 배지 삭제]: 도안수목토 101동, 108동, 114동 및 도안아이파크 1502동 지도 배지 생성 완전 차단
+    // [최우선 0순위]: 관리자가 '지도에 체크' 또는 '편집이동'으로 수동 고정한 좌표가 있다면 100% 최우선 영구 복원
+    // 1) 고유 ID 매칭
+    let pinnedCoord = (prop.id && customCoords[prop.id]) ? customCoords[prop.id] : null;
+    // 2) 보조 키 매칭 (매물명 + 동 + 위치 식별자)
+    if (!pinnedCoord) {
+      const auxKey = `${prop.title || ''}_${prop.dong || ''}_${prop.location || ''}`.replace(/\s+/g, '');
+      if (auxKey && customCoords['aux_' + auxKey]) {
+        pinnedCoord = customCoords['aux_' + auxKey];
+      }
+    }
+    if (pinnedCoord && Number.isFinite(Number(pinnedCoord.lat)) && Number.isFinite(Number(pinnedCoord.lng))) {
+      return {
+        lat: Number(pinnedCoord.lat),
+        lng: Number(pinnedCoord.lng),
+        parsed,
+        source: 'manual_pinned',
+        pinned: true
+      };
+    }
+
+    // [대상 4개 배지 삭제]: 수동 고정되지 않은 경우에만 도안수목토 101/108/114동 및 아이파크 1502동 자동 배지 생성 차단
     const isExcluded = (parsed.complexName === '도안수목토아파트' && (parsed.dong === '101동' || parsed.dong === '108동' || parsed.dong === '114동')) ||
                        (parsed.complexName === '도안아이파크아파트' && parsed.dong === '1502동') ||
                        (prop.id === 'PROP-267480' || prop.id === 'PROP-717566' || prop.id === 'PROP-812414');
@@ -356,16 +380,6 @@ const GeoBadgeResolver = (() => {
         lng: null,
         parsed,
         source: 'excluded_target_badge'
-      };
-    }
-
-    // [최우선 0순위]: 관리자가 '지도에 체크' 또는 '편집이동'으로 수동 고정한 좌표가 있다면 100% 최우선 반환
-    if (prop.id && customCoords[prop.id] && Number.isFinite(Number(customCoords[prop.id].lat)) && Number.isFinite(Number(customCoords[prop.id].lng))) {
-      return {
-        lat: Number(customCoords[prop.id].lat),
-        lng: Number(customCoords[prop.id].lng),
-        parsed,
-        source: 'manual_pinned'
       };
     }
 

@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v63 - 지도에 체크 ID/PW 인증 후 지도 우클릭 배지 설치 및 일반모드 전환)
-const CACHE_NAME = 'sumokto-chebol-v63';
+// 도안수목토 재벌부동산 PWA Service Worker (v64 - 새로고침 및 재방문 시 수동 고정 배지 영구 복원 유지)
+const CACHE_NAME = 'sumokto-chebol-v64';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -819,6 +819,7 @@ const PropertyManager = {
   delete(id) {
     const idx = this.properties.findIndex(p => p.id === id);
     if (idx !== -1) {
+      const deletedProp = this.properties[idx];
       this.properties.splice(idx, 1);
       this.save();
 
@@ -837,13 +838,24 @@ const PropertyManager = {
           localStorage.setItem(this.KEY_MODIFIED, JSON.stringify(modifiedMap));
         }
 
-        // 지도 커스텀 지정 좌표 보관소(sumokto_custom_geo_coords_v1)에서도 동시 삭제
+        // 지도 커스텀 지정 좌표 보관소(sumokto_custom_geo_coords_v1)에서도 ID 및 보조 키 동시 삭제
         try {
           const customCoords = JSON.parse(localStorage.getItem('sumokto_custom_geo_coords_v1') || '{}');
           if (customCoords[id]) {
             delete customCoords[id];
-            localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customCoords));
           }
+          if (deletedProp) {
+            const auxKey = `${deletedProp.title || ''}_${deletedProp.dong || ''}_${deletedProp.location || ''}`.replace(/\s+/g, '');
+            if (auxKey && customCoords['aux_' + auxKey]) {
+              delete customCoords['aux_' + auxKey];
+            }
+          }
+          for (const k of Object.keys(customCoords)) {
+            if (customCoords[k]?.targetId === id) {
+              delete customCoords[k];
+            }
+          }
+          localStorage.setItem('sumokto_custom_geo_coords_v1', JSON.stringify(customCoords));
         } catch (_) {}
 
         const deletedIds = this.getDeletedIds();
