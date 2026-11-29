@@ -243,7 +243,14 @@
         .complex-badge:hover {
             transform: translateY(-3px) scale(1.04);
             box-shadow: 0 10px 22px rgba(249, 115, 22, 0.35);
-            z-index: 999;
+            z-index: 40;
+        }
+        .custom-price-marker {
+            position: relative;
+            z-index: 60 !important;
+        }
+        .custom-price-marker:hover {
+            z-index: 100 !important;
         }
         .complex-badge-top {
             width: 100%;
@@ -1158,7 +1165,7 @@
             // 지도 줌 변경 시 오버레이 가시성 제어
             kakao.maps.event.addListener(map, 'zoom_changed', function() {
                 adjustOverlayVisibilityByZoom();
-                if (typeof debouncedRegionTradeCheck === 'function' && map.getLevel() >= 4) {
+                if (typeof debouncedRegionTradeCheck === 'function') {
                     debouncedRegionTradeCheck();
                 }
             });
@@ -1208,8 +1215,8 @@
                 }
             });
 
-            // 줌 레벨에 따른 단지 배지 가시성 동기화 (레벨 4 이상: 단지 배지 표시, 레벨 3 이하: 숨김)
-            const showComplex = level >= 4;
+            // 줌 레벨에 따른 단지 배지 가시성 동기화 (30m 축척 level 1~3 및 원거리 level 4 이상 모든 줌에서 상시 유지)
+            const showComplex = currentViewMode !== 'SUBSCRIPTION';
             if (Array.isArray(complexOverlays)) {
                 complexOverlays.forEach(ov => ov.setMap(showComplex ? map : null));
             }
@@ -1613,13 +1620,13 @@
                     }
                 });
 
-                // xAnchor: 0.5, yAnchor: 0.5로 배지의 정중앙이 단지 좌표에 정확히 맞물리도록 정렬
+                // xAnchor: 0.5, yAnchor: 0.5로 배지의 정중앙이 단지 좌표에 정확히 맞물리도록 정렬 (매물 핀 아래 차분하게 zIndex: 20)
                 const overlay = new kakao.maps.CustomOverlay({
                     position: new kakao.maps.LatLng(c.lat, c.lng),
                     content: el,
                     xAnchor: 0.5,
                     yAnchor: 0.5,
-                    zIndex: 50,
+                    zIndex: 20,
                 });
                 overlay._complexId = c.id;
 
@@ -1663,8 +1670,8 @@
             // 줌 레벨에 따라 단지 배지 및 개별 매물 핀 가시성 즉시 동기화
             adjustOverlayVisibilityByZoom();
 
-            // 페이지 최초 로드 시 레벨 4 이상이면 화면 내 동적 배지 즉시 조회 보장
-            if (typeof debouncedRegionTradeCheck === 'function' && mapInstance.getLevel() >= 4) {
+            // 페이지 최초 로드 시 화면 내 동적 배지 즉시 조회 보장
+            if (typeof debouncedRegionTradeCheck === 'function') {
                 debouncedRegionTradeCheck();
             }
         }
@@ -1830,17 +1837,17 @@
                 handleComplexBadgeClick(item.aptNm);
             });
 
-            // xAnchor: 0.5, yAnchor: 0.5 중앙 정렬
+            // xAnchor: 0.5, yAnchor: 0.5 중앙 정렬 (매물 핀 아래 차분하게 zIndex: 20)
             const overlay = new kakao.maps.CustomOverlay({
                 position: latlng,
                 content: el,
                 xAnchor: 0.5,
                 yAnchor: 0.5,
-                zIndex: 45,
+                zIndex: 20,
             });
             overlay._complexName = item.aptNm;
 
-            const showComplex = map.getLevel() >= 4;
+            const showComplex = currentViewMode !== 'SUBSCRIPTION';
             overlay.setMap(showComplex ? map : null);
             dynamicComplexOverlays.push(overlay);
         }
@@ -1991,12 +1998,6 @@
         const debouncedRegionTradeCheck = debounce(async function() {
             if (!map) return;
             if (currentViewMode === 'SUBSCRIPTION') return;
-            const level = map.getLevel();
-            if (level <= 3) {
-                dynamicComplexOverlays.forEach(ov => ov.setMap(null));
-                return;
-            }
-
             const bounds = map.getBounds();
             const center = map.getCenter();
             if (!bounds || !center) return;
@@ -2180,7 +2181,7 @@
                     position: latlng,
                     content: overlayContent,
                     yAnchor: 1.15,
-                    zIndex: 10
+                    zIndex: 60
                 });
 
                 overlay.setMap(map);
