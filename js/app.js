@@ -353,7 +353,7 @@ const CSVParser = {
 // ==========================================
 const GitHubSyncManager = {
   KEY_GITHUB_TOKEN: 'chebol_github_token',
-  REPO: localStorage.getItem('chebol_last_synced_repo') || 'oransee3/SuMokTo-Webpage',
+  REPO: localStorage.getItem('chebol_last_synced_repo') || 'oransee1/sumokto-agent',
   cachedServerToken: '',
 
   getToken() {
@@ -375,15 +375,41 @@ const GitHubSyncManager = {
       });
       if (uRes.ok) {
         const uData = await uRes.json();
-        const username = uData.login;
-        if (username === 'oransee3') {
-          return 'oransee3/SuMokTo-Webpage';
+        const username = uData.login || '';
+        console.log('GitHub Token User Login:', username);
+
+        // 사용자가 권한을 가진 저장소 목록 검색
+        const rRes = await fetch('https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator', {
+          headers: {
+            'Authorization': `token ${token}`,
+            'Accept': 'application/vnd.github.v3+json'
+          }
+        });
+        if (rRes.ok) {
+          const repos = await rRes.json();
+          // sumokto 또는 webpage 관련 저장소 자동 우선 매칭
+          const matched = repos.find(r => 
+            (r.name.toLowerCase().includes('sumokto') || r.name.toLowerCase().includes('webpage')) && 
+            r.permissions && r.permissions.push
+          );
+          if (matched) {
+            console.log('Auto matched repository:', matched.full_name);
+            return matched.full_name;
+          }
+          const pushable = repos.find(r => r.permissions && r.permissions.push);
+          if (pushable) return pushable.full_name;
         }
-        if (username === 'oransee1') {
-          return 'oransee1/sumokto-agent';
-        }
+
+        // 특정 계정별 기본 저장소 폴백
+        const uLower = username.toLowerCase();
+        if (uLower.includes('oransee4')) return 'oransee4/SuMokTo-Webpage';
+        if (uLower.includes('oransee3')) return 'oransee3/SuMokTo-Webpage';
+        if (uLower.includes('oransee1')) return 'oransee1/sumokto-agent';
+        return `${username}/SuMokTo-Webpage`;
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('detectRepo exception:', e);
+    }
     return this.REPO;
   },
 
@@ -490,16 +516,18 @@ const GitHubSyncManager = {
       } else {
         const errData = await putRes.json().catch(() => ({}));
         console.error('GitHub API error:', putRes.status, errData);
-        if (putRes.status === 403 || (errData && errData.message && (errData.message.includes('Permission') || errData.message.includes('denied')))) {
-          if (typeof UI !== 'undefined' && UI.showToast) {
-            UI.showToast(`⚠️ GitHub 저장소(${targetRepo}) 쓰기 권한이 없는 토큰입니다. (매물은 로컬에 안전하게 영구 저장되어 새로고침 후에도 유지됩니다)`, 'warning');
-          }
-        } else if (errData && errData.message && errData.message.includes('Bad credentials')) {
+        if (putRes.status === 401 || putRes.status === 403 || (errData && errData.message && (errData.message.includes('Bad credentials') || errData.message.includes('Permission') || errData.message.includes('denied')))) {
           localStorage.removeItem(this.KEY_GITHUB_TOKEN);
-          const newToken = window.prompt('⚠️ 입력된 GitHub 토큰이 유효하지 않습니다.\n올바른 GitHub Personal Access Token(PAT)을 다시 입력해 주세요:');
+          const newToken = window.prompt(`🔑 GitHub Personal Access Token(PAT)을 입력해 주세요:\nGitHub 계정(oransee1)의 Personal Access Token(ghp_...)을 입력하시면 GitHub 저장소에 실시간으로 커밋되어 새로고침 후에도 매물이 영구 보존됩니다:`);
           if (newToken && newToken.trim()) {
             this.setToken(newToken.trim());
+            const input = document.getElementById('githubTokenInput');
+            if (input) input.value = newToken.trim();
             return this.sync(properties);
+          } else {
+            if (typeof UI !== 'undefined' && UI.showToast) {
+              UI.showToast(`⚠️ GitHub 토큰이 설정되지 않았으나 매물은 안전하게 보관되어 새로고침 후에도 유지됩니다.`, 'warning');
+            }
           }
         }
         return false;
@@ -1781,6 +1809,31 @@ const UI = {
     this.updateAutoFloorPlanPreview();
   },
 
+  // GitHub 토큰 입력 및 변경 대화상자 직접 호출
+  promptGithubToken() {
+    const currentToken = GitHubSyncManager.getToken();
+    const input = window.prompt(
+      `🔑 GitHub Personal Access Token(PAT)을 입력해 주세요:\nGitHub 계정(oransee1)의 Personal Access Token(ghp_...)을 입력하시면 GitHub 저장소에 실시간으로 커밋되어 새로고침 후에도 영구 보존됩니다.`,
+      currentToken || ''
+    );
+    if (input !== null) {
+      const trimmed = input.trim();
+      if (trimmed) {
+        GitHubSyncManager.setToken(trimmed);
+        const inputEl = document.getElementById('githubTokenInput');
+        if (inputEl) inputEl.value = trimmed;
+        this.showToast('✓ GitHub 토큰이 안전하게 저장되었습니다. 저장소를 감지하고 동기화합니다...', 'info');
+        GitHubSyncManager.sync(PropertyManager.getAll());
+        return trimmed;
+      } else {
+        localStorage.removeItem(GitHubSyncManager.KEY_GITHUB_TOKEN);
+        this.showToast('GitHub 토큰이 초기화되었습니다.', 'warning');
+        return '';
+      }
+    }
+    return currentToken;
+  },
+
   // 일반 모드로 전환 (관계자 모드 종료 / 로그아웃)
   switchToNormalMode() {
     AuthManager.logout();
@@ -1832,6 +1885,7 @@ const UI = {
         adminBadge.innerHTML = `
           <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5 animate-pulse"></span>
           <span>관계자 모드 (${currentUser.name})</span>
+          <button type="button" onclick="event.stopPropagation(); UI.promptGithubToken();" class="ml-1.5 bg-black/60 hover:bg-gold hover:text-black text-gold text-[10px] px-1.5 py-0.5 rounded border border-gold/40 transition-colors" title="GitHub 연동 토큰 입력/변경">🔑 토큰</button>
           <span class="ml-1 text-[10px] text-gray-400 hover:text-white" title="일반 모드로 전환">✕</span>
         `;
       }
