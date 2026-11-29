@@ -992,7 +992,10 @@
                             매물 소개 이미지 (대표 이미지 1~3장)
                         </label>
                         <div class="flex items-center gap-2">
-                            <button type="button" onclick="UI.pasteFromClipboard('gallery')" class="px-2.5 py-1 bg-gold/15 hover:bg-gold text-gold hover:text-black border border-gold/40 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1">
+                            <button type="button" onclick="event.stopPropagation(); event.preventDefault(); UI.triggerGalleryUpload()" class="px-2.5 py-1 bg-gold/15 hover:bg-gold text-gold hover:text-black border border-gold/40 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer">
+                                📁 사진추가
+                            </button>
+                            <button type="button" onclick="event.stopPropagation(); event.preventDefault(); UI.pasteFromClipboard('gallery')" class="px-2.5 py-1 bg-gold/15 hover:bg-gold text-gold hover:text-black border border-gold/40 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer">
                                 📋 사진 붙여넣기
                             </button>
                             <span id="galleryCountBadge" class="text-[11px] text-gold font-bold bg-gold/10 px-2 py-0.5 rounded-full border border-gold/30">0 / 3장 등록됨</span>
@@ -1000,7 +1003,7 @@
                     </div>
 
                     <p class="text-[11px] text-gray-400 mb-3">
-                        📋 사진을 캡처(복사)한 후 <strong>여기를 클릭하고 [Ctrl + V]</strong>를 누르면 1~3장까지 차례로 붙여넣어집니다. (1번이 대표 이미지)
+                        우측 상단의 <strong>[📁 사진추가]</strong> 또는 <strong>[📋 사진 붙여넣기(Ctrl+V)]</strong>로 최대 3장까지 등록할 수 있습니다. (1번이 대표 이미지)
                     </p>
 
                     <!-- 클립보드 붙여넣기 타깃 & 이미지 1~3장 갤러리 슬롯 -->
@@ -1145,13 +1148,13 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261130_V4_FINAL"></script>
+    <script src="js/app.js?v=20261130_V5_FINAL"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261130_V4_FINAL')
+                navigator.serviceWorker.register('/sw.js?v=20261130_V5_FINAL')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

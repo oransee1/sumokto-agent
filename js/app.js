@@ -1570,7 +1570,7 @@ const UI = {
     this.showToast(`📋 매물 소개 사진이 등록되었습니다! (${this.currentGalleryImages.length}/3장, 1번이 대표 이미지)`);
   },
 
-  // 매물 소개 이미지 1장 삭제 (등록된 썸네일 슬롯만 제거, 원본 null 슬롯 영구 보존 & 모달 창 닫힘 원천 차단)
+  // 매물 소개 이미지 1장 삭제 (등록된 썸네일 카드만 제거 & 모달 창 닫힘 원천 차단)
   removeGalleryImage(arg1, arg2) {
     if (arg1) {
       if (typeof arg1.stopPropagation === 'function') arg1.stopPropagation();
@@ -1586,7 +1586,7 @@ const UI = {
       this.currentGalleryImages.splice(index, 1);
     }
 
-    // [보호 3]: 슬롯 즉시 재렌더링 (등록 썸네일만 빠지고 원본 빈 null 슬롯은 그대로 유지)
+    // [보호 3]: 슬롯 즉시 재렌더링 (삭제된 썸네일 카드만 사라짐)
     this.renderGallerySlots();
     this.updateAutoFloorPlanPreview();
 
@@ -1610,7 +1610,7 @@ const UI = {
     this.showToast(`매물 소개 이미지가 삭제되었습니다. (${this.currentGalleryImages.length}/3장)`);
   },
 
-  // 매물 소개 1~3장 슬롯 렌더링 (원본 빈 null 슬롯 고정 보존 + 등록 이미지 슬롯 분리 생성/삭제)
+  // 매물 소개 1~3장 슬롯 렌더링 (점선 박스 제거 및 등록 이미지 썸네일 전용 생성/삭제 구조)
   renderGallerySlots() {
     const grid = document.getElementById('galleryGrid');
     const badge = document.getElementById('galleryCountBadge');
@@ -1638,7 +1638,7 @@ const UI = {
 
     let html = '';
 
-    // A. 이미 등록된 이미지 슬롯들 렌더링 (1번 사본/등록 슬롯 등)
+    // 등록된 이미지 슬롯들만 렌더링 (최대 3장)
     validImages.forEach((img, idx) => {
       html += `
         <div id="gallerySlotCard_${idx}" class="relative aspect-video rounded-xl overflow-hidden border ${idx === 0 ? 'border-gold shadow-[0_0_12px_rgba(212,175,55,0.3)]' : 'border-gray-700'} bg-zinc-950 flex items-center justify-center p-1.5 group">
@@ -1651,34 +1651,12 @@ const UI = {
                   onmousedown="event.stopPropagation();"
                   onclick="event.stopPropagation(); event.preventDefault(); UI.removeGalleryImage(event, ${idx}); return false;" 
                   class="absolute top-2 right-2 bg-black/80 hover:bg-red-700 text-white rounded-full p-1.5 transition-colors shadow z-10 cursor-pointer" 
-                  title="해당 등록 사진 삭제 (원본 빈 슬롯은 유지됨)">
+                  title="해당 사진 삭제">
             <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
       `;
     });
-
-    // B. 원본 빈 썸네일 슬롯(null) 영구 유지
-    // 등록된 이미지가 3장 미만일 때: 항상 제자리에 원본 빈 슬롯이 존재하여 사진을 계속 추가할 수 있음
-    if (count < 3) {
-      const isBaseFirst = (count === 0);
-      html += `
-        <div id="galleryBaseNullSlot" 
-             onclick="UI.triggerGalleryUpload()" 
-             class="relative aspect-video rounded-xl border-2 border-dashed ${isBaseFirst ? 'border-gold/70 hover:border-gold bg-gold/5 hover:bg-gold/10 shadow-sm' : 'border-gray-600 hover:border-gold hover:bg-gold/5'} flex flex-col items-center justify-center cursor-pointer p-3 text-center transition-all group select-none">
-          <span class="absolute top-2 left-2 ${isBaseFirst ? 'bg-gold/20 text-gold border-gold/40' : 'bg-zinc-800 text-gray-300 border-gray-700'} text-[10px] px-2 py-0.5 rounded-full border font-bold pointer-events-none">
-            ${isBaseFirst ? '★ 1번 (원본 빈 슬롯)' : `+ ${count + 1}번 사진 추가`}
-          </span>
-          <div class="w-9 h-9 rounded-full ${isBaseFirst ? 'bg-gold/15 text-gold' : 'bg-zinc-800 text-gray-300 group-hover:text-gold group-hover:bg-gold/15'} flex items-center justify-center mb-1.5 group-hover:scale-110 transition-transform">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-          </div>
-          <span class="text-xs font-bold text-gray-200 group-hover:text-gold transition-colors">
-            ${isBaseFirst ? '1번 대표 사진 추가 (빈 슬롯)' : `${count + 1}번 사진 추가`}
-          </span>
-          <span class="text-[10px] text-gray-400 mt-0.5">클릭 또는 <strong>Ctrl + V</strong></span>
-        </div>
-      `;
-    }
 
     grid.innerHTML = html;
   },
