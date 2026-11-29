@@ -2,7 +2,16 @@
 // 국토교통부 아파트 매매 실거래가 상세 자료 조회 및 단지별 시세 집계 함수
 
 const API_DEV_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
-const API_BASIC_URL = 'https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade';
+const API_DEV_HTTP_URL = 'http://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev';
+
+// 인증키 마스킹 헬퍼 (로그 및 진단 응답 보안 유지)
+function maskKey(url, key) {
+  if (!url) return '';
+  if (!key) return url;
+  const encoded = encodeURIComponent(key);
+  const masked = key.length > 8 ? `${key.slice(0, 6)}...${key.slice(-4)}` : '***';
+  return url.split(encoded).join(masked).split(key).join(masked);
+}
 
 // 최근 N개월 YYYYMM 배열 생성 (기본 최근 2~3개월)
 function getRecentMonths(count = 3) {
@@ -437,12 +446,14 @@ exports.handler = async (event) => {
   const diagnosticCalls = [];
 
   try {
-    const rawKey = process.env.DATA_GO_KR_KEY || 'd77739eecbfae8c72dde2268530a2338c6aaf36c8046bc33a7e79d7e742998c7';
-    // 이중 인코딩/디코딩 방지 안전 처리
+    const rawKey = event.queryStringParameters?.serviceKey || process.env.DATA_GO_KR_KEY || 'd77739eecbfae8c72dde2268530a2338c6aaf36c8046bc33a7e79d7e742998c7';
+    // 이중 인코딩/디코딩 방지 안전 처리: 퍼센트 인코딩(%) 제거 후 순수 원본 키 확보
     let cleanKey = (rawKey || '').trim();
     try {
-      if (cleanKey.includes('%')) {
-        cleanKey = decodeURIComponent(cleanKey);
+      while (cleanKey.includes('%')) {
+        const decoded = decodeURIComponent(cleanKey);
+        if (decoded === cleanKey) break;
+        cleanKey = decoded;
       }
     } catch (e) {}
 
@@ -455,56 +466,78 @@ exports.handler = async (event) => {
             dealYmd: ym,
             status: null,
             dealCount: 0,
-            endpoint: null,
+            endpoint: 'RTMSDataSvcAptTradeDev',
+            requestUrl: null,
+            resultCode: null,
+            resultMsg: null,
             error: null,
           };
 
-          // 1순위: RTMSDataSvcAptTradeDev (개발/운영 Dev API)
+          const queryParams = `serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
+          const urlHttps = `${API_DEV_URL}?${queryParams}`;
+          const urlHttp = `${API_DEV_HTTP_URL}?${queryParams}`;
+
+          callInfo.requestUrl = maskKey(urlHttps, cleanKey);
+
+          // 1순위: HTTPS 요청
           try {
-            const urlDev = `${API_DEV_URL}?serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
-            const res = await fetch(urlDev, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            const res = await fetch(urlHttps, {
+              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NetlifyFunction/1.0)' },
+              signal: AbortSignal.timeout(8000),
+            });
             callInfo.status = res.status;
-            callInfo.endpoint = 'Dev';
 
             const xml = await res.text();
             if (xml.includes('<item>')) {
               const items = parseItems(xml);
               callInfo.dealCount = items.length;
+              callInfo.resultCode = getTag(xml, ['resultCode', 'returnReasonCode']) || '00';
+              callInfo.resultMsg = getTag(xml, ['resultMsg', 'returnAuthMsg', 'errMsg']) || 'NORMAL SERVICE';
               diagnosticCalls.push(callInfo);
               return items;
             } else {
               const errCode = getTag(xml, ['returnReasonCode', 'resultCode']);
               const errMsg = getTag(xml, ['returnAuthMsg', 'resultMsg', 'errMsg']);
+              callInfo.resultCode = errCode || String(res.status);
+              callInfo.resultMsg = errMsg || '응답 데이터 없음';
               if (errCode || errMsg) {
                 callInfo.error = `[Dev] ${errCode}: ${errMsg}`;
               }
             }
           } catch (e) {
-            callInfo.error = `[Dev Network] ${e.message}`;
+            callInfo.error = `[Dev HTTPS] ${e.message}`;
           }
 
-          // 2순위 폴백: RTMSDataSvcAptTrade (기본 API)
+          // 2순위 재시도: HTTP 프로토콜 재시도 (SSL/네트워크 라우팅 이슈 대응)
           try {
-            const urlBasic = `${API_BASIC_URL}?serviceKey=${encodeURIComponent(cleanKey)}&LAWD_CD=${lawd}&DEAL_YMD=${ym}&pageNo=1&numOfRows=1000`;
-            const res2 = await fetch(urlBasic, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-            callInfo.status = res2.status;
-            callInfo.endpoint = 'Basic';
+            const resHttp = await fetch(urlHttp, {
+              headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NetlifyFunction/1.0)' },
+              signal: AbortSignal.timeout(8000),
+            });
+            callInfo.status = resHttp.status;
 
-            const xml2 = await res2.text();
-            if (xml2.includes('<item>')) {
-              const items = parseItems(xml2);
+            const xmlHttp = await resHttp.text();
+            if (xmlHttp.includes('<item>')) {
+              const items = parseItems(xmlHttp);
               callInfo.dealCount = items.length;
+              callInfo.resultCode = getTag(xmlHttp, ['resultCode', 'returnReasonCode']) || '00';
+              callInfo.resultMsg = getTag(xmlHttp, ['resultMsg', 'returnAuthMsg', 'errMsg']) || 'NORMAL SERVICE';
+              callInfo.error = null;
               diagnosticCalls.push(callInfo);
               return items;
             } else {
-              const errCode = getTag(xml2, ['returnReasonCode', 'resultCode']);
-              const errMsg = getTag(xml2, ['returnAuthMsg', 'resultMsg', 'errMsg']);
+              const errCode = getTag(xmlHttp, ['returnReasonCode', 'resultCode']);
+              const errMsg = getTag(xmlHttp, ['returnAuthMsg', 'resultMsg', 'errMsg']);
               if (errCode || errMsg) {
-                callInfo.error = (callInfo.error ? callInfo.error + ' | ' : '') + `[Basic] ${errCode}: ${errMsg}`;
+                callInfo.resultCode = errCode;
+                callInfo.resultMsg = errMsg;
+                callInfo.error = `[Dev] ${errCode}: ${errMsg}`;
               }
             }
-          } catch (e2) {
-            callInfo.error = (callInfo.error ? callInfo.error + ' | ' : '') + `[Basic Network] ${e2.message}`;
+          } catch (eHttp) {
+            if (!callInfo.error) {
+              callInfo.error = `[Dev HTTP] ${eHttp.message}`;
+            }
           }
 
           diagnosticCalls.push(callInfo);
@@ -601,7 +634,9 @@ exports.handler = async (event) => {
           keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
           realDealsCount: allDeals.length,
           source: hasRealDeals ? 'MOLIT_REAL_API' : 'FALLBACK_PRESET',
+          status: hasRealDeals ? 'SUCCESS' : 'FALLBACK_SERVED',
           calculationCriteria: '최근 거래가(LATEST) 및 직전 3개월 거래 평균가(AVG_3M)',
+          targetEndpoint: API_DEV_URL,
           apiCalls: diagnosticCalls,
           error: diagnosisErrors.length > 0 ? diagnosisErrors.join(' ; ') : null,
         },
@@ -640,7 +675,9 @@ exports.handler = async (event) => {
           keyConfigured: Boolean(process.env.DATA_GO_KR_KEY),
           realDealsCount: 0,
           source: 'FALLBACK_PRESET',
+          status: 'ERROR',
           calculationCriteria: '최근 거래가(LATEST) 및 직전 3개월 거래 평균가(AVG_3M)',
+          targetEndpoint: API_DEV_URL,
           error: err.message,
         },
         complexes: filteredFallback,
