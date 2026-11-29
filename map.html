@@ -1875,7 +1875,7 @@
         // [카카오 Places 화면 기반 전국 아파트 자동 탐지 & 국토부 실거래가 자동 매칭 엔진]
         // ===================================================
 
-        // 1. 현재 화면(bounds) 내 모든 아파트 자동 검색 (카카오 Places 활용, 최대 3페이지 45개 단지)
+        // 1. 현재 화면(bounds) 내 모든 아파트 자동 검색 (부대시설, 상가, 개별 동 제외 필터링 적용)
         function searchApartmentsInBounds(bounds) {
             return new Promise((resolve) => {
                 if (!window.kakao || !kakao.maps || !kakao.maps.services || !kakao.maps.services.Places) {
@@ -1886,23 +1886,59 @@
                 const seenIds = new Set();
                 const maxPages = 3;
 
+                // 부대시설, 편의시설 및 기타 비아파트 제외 키워드 목록
+                const EXCLUDE_KEYWORDS = [
+                    '관리사무소', '관리소', '입주자대표', '충전소', 'atm', '정문', '후문', '서문', '동문', '남문', '북문',
+                    '주차장', '어린이집', '경로당', '노인정', '상가', '부동산', '공인중개사', '커뮤니티', '도서관', '놀이터',
+                    '경비실', '경비소', '모델하우스', '홍보관', '출입구', '게이트', '지하', '피트니스', '골프', '은행'
+                ];
+
+                // 개별 동 번호 제외 정규식 (예: 101동, 111동, 203동 등)
+                const DONG_REGEX = /\b\d+동(?:\s|$|\b)/;
+
                 function searchPage(page) {
                     places.keywordSearch('아파트', function(result, status, pagination) {
                         if (status === kakao.maps.services.Status.OK && result && result.length > 0) {
                             for (const item of result) {
                                 if (seenIds.has(item.id)) continue;
                                 seenIds.add(item.id);
-                                const isApt = (item.category_name && item.category_name.includes('아파트')) ||
-                                              (item.place_name && item.place_name.includes('아파트'));
-                                if (isApt) {
-                                    detectedApts.push({
-                                        id: item.id,
-                                        place_name: item.place_name,
-                                        lat: parseFloat(item.y),
-                                        lng: parseFloat(item.x),
-                                        address: item.road_address_name || item.address_name || ''
-                                    });
+
+                                const cat = (item.category_name || '').toLowerCase();
+                                const name = (item.place_name || '').toLowerCase();
+
+                                // 1. 카테고리 필터: '아파트' 포함 및 비주거 카테고리(금융, 충전, 주차, 교육, 상가 등) 제외
+                                const isAptCategory = cat.includes('아파트') && 
+                                    !cat.includes('충전') && 
+                                    !cat.includes('주차') && 
+                                    !cat.includes('은행') && 
+                                    !cat.includes('금융') && 
+                                    !cat.includes('어린이집') && 
+                                    !cat.includes('유치원') && 
+                                    !cat.includes('상가') && 
+                                    !cat.includes('관리');
+
+                                if (!isAptCategory && !name.endsWith('아파트')) {
+                                    continue;
                                 }
+
+                                // 2. 부대시설/편의시설 제외 키워드 검사
+                                const hasExclude = EXCLUDE_KEYWORDS.some(kw => name.includes(kw));
+                                if (hasExclude) {
+                                    continue;
+                                }
+
+                                // 3. 개별 동(101동, 111동 등) 제외 검사
+                                if (DONG_REGEX.test(item.place_name)) {
+                                    continue;
+                                }
+
+                                detectedApts.push({
+                                    id: item.id,
+                                    place_name: item.place_name,
+                                    lat: parseFloat(item.y),
+                                    lng: parseFloat(item.x),
+                                    address: item.road_address_name || item.address_name || ''
+                                });
                             }
                             if (pagination && pagination.hasNextPage && page < maxPages) {
                                 searchPage(page + 1);
@@ -2061,20 +2097,24 @@
             dynamicComplexOverlays = [];
 
             // 도안 4대 단지 이미 렌더링된 Set
-            const renderedComplexKeys = new Set();
+            const doanTradeKeys = new Set();
             DOAN_COMPLEXES.forEach(c => {
-                renderedComplexKeys.add(cleanComplexName(c.displayName));
+                doanTradeKeys.add(cleanComplexName(c.displayName));
             });
 
-            let matchedCount = 0;
+            // 3. 화면 내 감지된 아파트와 실거래가 매칭 (단지당 무조건 1개만 배지 생성)
+            const matchedComplexMap = new Map(); // cleanTradeKey -> { apt, tradeInfo }
 
-            // 3. 화면 내 감지된 아파트와 실거래가 매칭 및 배지 생성
             for (const apt of detectedApts) {
-                const cleanKey = cleanComplexName(apt.place_name);
+                // 실거래가 매칭
+                const tradeInfo = matchComplexTrade(apt.place_name, mergedTradeMap);
+                if (!tradeInfo) continue;
 
-                // 4대 단지 중 하나인 경우 카카오 Places 공식 좌표로 위치 정밀 스냅
-                if (renderedComplexKeys.has(cleanKey)) {
-                    const doanComplex = DOAN_COMPLEXES.find(dc => cleanComplexName(dc.displayName) === cleanKey);
+                const tradeKey = cleanComplexName(tradeInfo.aptNm);
+
+                // 도안 4대 단지 중 하나인 경우 카카오 Places 공식 좌표로 위치 정밀 스냅 (새 오버레이 생성 안 함)
+                if (doanTradeKeys.has(tradeKey)) {
+                    const doanComplex = DOAN_COMPLEXES.find(dc => cleanComplexName(dc.displayName) === tradeKey);
                     if (doanComplex) {
                         doanComplex.lat = apt.lat;
                         doanComplex.lng = apt.lng;
@@ -2086,20 +2126,30 @@
                     continue;
                 }
 
-                // 실거래가 매칭
-                const tradeInfo = matchComplexTrade(apt.place_name, mergedTradeMap);
-                if (!tradeInfo) {
-                    // 실거래가 데이터가 아예 없는 신축 예정 단지나 오피스텔은 배지 제외
-                    continue;
+                // 단지당 배지 1개만 보장: 후보가 여러 개라면 이름이 가장 짧고 깔끔한 순수 단지명을 우선 선택
+                if (!matchedComplexMap.has(tradeKey)) {
+                    matchedComplexMap.set(tradeKey, { apt, tradeInfo });
+                } else {
+                    const existing = matchedComplexMap.get(tradeKey);
+                    if (apt.place_name.length < existing.apt.place_name.length) {
+                        matchedComplexMap.set(tradeKey, { apt, tradeInfo });
+                    }
                 }
+            }
 
-                renderedComplexKeys.add(cleanKey);
-                matchedCount++;
+            let matchedCount = matchedComplexMap.size;
 
-                const displayAptName = apt.place_name
+            // 4. 엄선된 단지 대표 POI마다 배지 생성 (단지당 정확히 1개)
+            for (const [tradeKey, { apt, tradeInfo }] of matchedComplexMap.entries()) {
+                let displayAptName = apt.place_name
                     .replace(/\(.*?\)|\[.*?\]/g, '')
                     .replace(/대전\s*/g, '')
                     .trim();
+
+                // '아파트' 접미어 제거하여 배지 가독성 극대화 (예: '도안베르디움아파트' -> '도안베르디움')
+                if (displayAptName.endsWith('아파트') && displayAptName.length > 3) {
+                    displayAptName = displayAptName.replace(/아파트$/, '');
+                }
 
                 const latlng = new kakao.maps.LatLng(apt.lat, apt.lng);
                 const listingCount = countOwnListings(allProperties, [tradeInfo.aptNm, apt.place_name]);
