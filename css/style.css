@@ -156,11 +156,13 @@ header nav a {
   flex-shrink: 0;
 }
 
-/* Mobile (<= 768px): Hide 'Pin on Map' Action Button */
-@media (max-width: 768px) {
+/* Mobile (<= 768px) & Touch Devices: Hide 'Pin on Map' Action Button & Context Menu */
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
   .btn-map-pin-action,
   #mobMapPinBtn,
-  button[onclick*="startPinOnMap"] {
+  button[onclick*="startPinOnMap"],
+  #badgeContextMenu {
     display: none !important;
+    pointer-events: none !important;
   }
 }

@@ -572,7 +572,7 @@ const PropertyManager = {
   KEY_MODIFIED: 'chebol_modified_properties',
   KEY_ADDED: 'chebol_added_properties',
   DATA_VERSION_KEY: 'chebol_properties_version',
-  CURRENT_VERSION: '20261130_v110',
+  CURRENT_VERSION: '20261201_v111',
   properties: [],
 
   getDeletedIds() {

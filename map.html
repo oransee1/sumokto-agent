@@ -289,12 +289,14 @@
             pointer-events: none !important;
         }
 
-        /* 모바일 환경(<= 768px): '지도에 체크' 버튼 완전 숨김 및 일반 모드 유지 */
-        @media (max-width: 768px) {
+        /* 모바일 환경(<= 768px) 및 터치 환경: '지도에 체크' 버튼 및 편집 메뉴 완전 숨김 */
+        @media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
             .btn-map-pin-action,
             #mobMapPinBtn,
-            button[onclick*="startPinOnMap"] {
+            button[onclick*="startPinOnMap"],
+            #badgeContextMenu {
                 display: none !important;
+                pointer-events: none !important;
             }
         }
     </style>
@@ -781,7 +783,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V16_RENEWAL_114DONG"></script>
+    <script src="js/geo_badge_resolver.js?v=20261201_V17_MOBILE_FIX"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 4건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -4095,10 +4097,19 @@
             }
         }
 
+        // 모바일 기기 및 터치 화면 여부 판별 (모바일 환경은 100% 일반 모드 유지)
+        function isMobileClient() {
+            return (
+                window.innerWidth <= 768 ||
+                /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+                (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1024)
+            );
+        }
+
         // 매물 상세 정보 창 상단 '지도에 체크' 클릭 진입점 (PC 데스크톱 전용)
         function startPinOnMap() {
             // 모바일 환경은 일반 모드이므로 '지도에 체크' 기능 완전 비활성화
-            if (window.innerWidth <= 768) {
+            if (isMobileClient()) {
                 showToast('배지 위치 지정은 PC 데스크톱 환경에서만 지원됩니다.', 'info');
                 return;
             }
@@ -4181,6 +4192,10 @@
 
         // [신규 기능]: 지도 마우스 우클릭으로 배지(마크) 설치 및 저장 -> 일반모드 전환 (1~9단계 6, 7, 8단계)
         function handleMapPinInstallation(latLng) {
+            if (isMobileClient()) {
+                cancelMapAction();
+                return;
+            }
             if (!latLng) return;
             const targetId = activePinPropId || activeMovePropId;
             if (!targetId) return;
@@ -4297,7 +4312,7 @@
         function showBadgeContextMenu(e, propId) {
             closeBadgeContextMenu();
             // 모바일 환경은 일반 모드이므로 배지 편집 컨텍스트 메뉴 비활성화
-            if (window.innerWidth <= 768) return;
+            if (isMobileClient()) return;
             const p = allProperties.find(x => x.id === propId);
             const title = p ? p.title : propId;
 
@@ -4745,7 +4760,14 @@
 
         // 모바일 PWA 및 서비스 워커 최신 캐시 강제 갱신 (인앱/모바일 캐시 즉시 탈피)
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js?v=20261130_V16_RENEWAL_114DONG').then(function(reg) {
+            let refreshing = false;
+            navigator.serviceWorker.addEventListener('controllerchange', function() {
+                if (!refreshing) {
+                    refreshing = true;
+                    window.location.reload();
+                }
+            });
+            navigator.serviceWorker.register('/sw.js?v=20261201_V17_MOBILE_FIX').then(function(reg) {
                 reg.update();
             }).catch(function(err) {});
             navigator.serviceWorker.getRegistrations().then(function(registrations) {
