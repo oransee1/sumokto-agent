@@ -781,10 +781,31 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261130_V15_MOBILE_SYNC"></script>
+    <script src="js/geo_badge_resolver.js?v=20261130_V16_RENEWAL_114DONG"></script>
     <script>
-        // 실제 등록 매물 데이터 (기본 3건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
+        // 실제 등록 매물 데이터 (기본 4건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
+            {
+                id: 'PROP-1141704',
+                type: '주거',
+                subType: '아파트',
+                dealType: '월세',
+                title: '도안수목토아파트 114동 1704호',
+                location: '도안수목토아파트 114동',
+                lat: 36.32010,
+                lng: 127.34440,
+                price: '보증금 3,000만원 / 140만원',
+                priceNumber: 3000,
+                floorType: 'A-Type',
+                area: '112㎡ (34평형)',
+                floor: '17층 / 22층',
+                tags: '#남향 #뷰좋음 #학교 #인접',
+                description: '매물 상세 설명\n\n1. 남향으로 햇살이 잘 들어와요. ✨\n\n2. 뷰 좋음 : 산의 바라볼 수 있는  좋은 조망을 볼 수 있어요. 👍\n\n3.도안초등학교와 도안중학교의 통학이 편해요. 🏤😍',
+                imageUrl: 'images/properties/PROP-1141704_1.jpg',
+                images: ['images/properties/PROP-1141704_1.jpg'],
+                mapImageUrl: 'images/A-Type-Plan03.png',
+                contact: '010-6480-8287'
+            },
             {
                 id: 'PROP-267480',
                 type: '주거',
@@ -1519,6 +1540,7 @@
                 let changed = false;
 
                 const defaultSeeds = {
+                    'PROP-1141704': { lat: 36.32010, lng: 127.34440, title: '도안수목토아파트 114동 1704호', dong: '114동' },
                     'PROP-267480': { lat: 36.32040, lng: 127.34610, title: '도안수목토아파트 108동 2104호', dong: '108동' },
                     'PROP-717566': { lat: 36.32040, lng: 127.34705, title: '도안수목토아파트 101동 203호', dong: '101동' },
                     'PROP-812414': { lat: 36.32120, lng: 127.34705, title: '도안아이파크아파트 1502동 1903호', dong: '1502동' }
@@ -4723,7 +4745,7 @@
 
         // 모바일 PWA 및 서비스 워커 최신 캐시 강제 갱신 (인앱/모바일 캐시 즉시 탈피)
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js?v=20261130_V15_MOBILE_SYNC').then(function(reg) {
+            navigator.serviceWorker.register('/sw.js?v=20261130_V16_RENEWAL_114DONG').then(function(reg) {
                 reg.update();
             }).catch(function(err) {});
             navigator.serviceWorker.getRegistrations().then(function(registrations) {

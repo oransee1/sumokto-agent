@@ -1,15 +1,17 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v65 - 모바일 최신 동기화 및 모바일 체크 버튼 숨김)
-const CACHE_NAME = 'sumokto-chebol-v65';
+// 도안수목토 재벌부동산 PWA Service Worker (v66 - 도안수목토 114동 1704호 매물 동기화 및 전 기기 완전 리뉴얼)
+const CACHE_NAME = 'sumokto-chebol-v66';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/subscription.html',
   '/map.html',
+  '/data/properties.json',
   '/data/subscriptions.json',
+  '/images/properties/PROP-1141704_1.jpg',
   '/images/sub_hanulche_thumb.jpg',
-  '/css/style.css?v=20261130_V15_MOBILE_SYNC',
-  '/js/geo_badge_resolver.js?v=20261130_V15_MOBILE_SYNC',
-  '/js/app.js?v=20261130_V15_MOBILE_SYNC',
+  '/css/style.css?v=20261130_V16_RENEWAL_114DONG',
+  '/js/geo_badge_resolver.js?v=20261130_V16_RENEWAL_114DONG',
+  '/js/app.js?v=20261130_V16_RENEWAL_114DONG',
   '/js/subscription_modal.js',
   '/logo01.png',
   '/manifest.json',

@@ -14,6 +14,30 @@ const DEFAULT_PROPERTIES = [
   {
     type: "주거",
     subType: "아파트",
+    dealType: "월세",
+    title: "도안수목토아파트 114동 1704호",
+    location: "도안수목토아파트 114동",
+    price: "보증금 3,000만원 / 140만원",
+    priceNumber: 3000,
+    floorType: "A-Type",
+    area: "112㎡ (34평형)",
+    floor: "17층 / 22층",
+    tags: "#남향 #뷰좋음 #학교 #인접",
+    description: "매물 상세 설명\n\n1. 남향으로 햇살이 잘 들어와요. ✨\n\n2. 뷰 좋음 : 산의 바라볼 수 있는  좋은 조망을 볼 수 있어요. 👍\n\n3.도안초등학교와 도안중학교의 통학이 편해요. 🏤😍",
+    featured: "Y",
+    imageUrl: "images/properties/PROP-1141704_1.jpg",
+    images: [
+      "images/properties/PROP-1141704_1.jpg"
+    ],
+    contact: "010-6480-8287",
+    mapImageUrl: "images/A-Type-Plan03.png",
+    lat: 36.32010,
+    lng: 127.34440,
+    id: "PROP-1141704"
+  },
+  {
+    type: "주거",
+    subType: "아파트",
     dealType: "매매",
     title: "도안수목토아파트 108동 2104호",
     location: "대전광역시 서구 도안동",
@@ -548,7 +572,7 @@ const PropertyManager = {
   KEY_MODIFIED: 'chebol_modified_properties',
   KEY_ADDED: 'chebol_added_properties',
   DATA_VERSION_KEY: 'chebol_properties_version',
-  CURRENT_VERSION: '20261127_v100',
+  CURRENT_VERSION: '20261130_v110',
   properties: [],
 
   getDeletedIds() {
