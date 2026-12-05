@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v68 - 지도 중복 실거래 배지 3종 제거)
-const CACHE_NAME = 'sumokto-chebol-v68';
+// 도안수목토 재벌부동산 PWA Service Worker (v69 - 수목토 평면안내 5개 타입 개편 A1/A2-Type 반영)
+const CACHE_NAME = 'sumokto-chebol-v69';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
