@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v71 - A1/A2-Type 전환 시 평면 프레임 및 위치 고정 정렬)
-const CACHE_NAME = 'sumokto-chebol-v71';
+// 도안수목토 재벌부동산 PWA Service Worker (v72 - 푸터 등록번호·소재지 정보 수정)
+const CACHE_NAME = 'sumokto-chebol-v72';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
