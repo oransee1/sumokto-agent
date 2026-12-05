@@ -216,16 +216,43 @@
             transform: scale(1.025);
         }
 
-        /* A1-Type 평면 이미지 외곽 여백 축소 및 A2-Type 기준 체감 크기 통일 */
-        #plan-view-A1 .floor-plan-a1-frame {
+        /* A1-Type · A2-Type 평면 프레임 규격 통일 및 도면 중심·크기 픽셀 고정 정렬 */
+        .floor-plan-a-frame {
+            position: relative;
+            width: min(100%, calc(270px * 2022 / 1856));
+            aspect-ratio: 2022 / 1856;
             overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        @media (min-width: 640px) {
+            .floor-plan-a-frame {
+                width: min(100%, calc(300px * 2022 / 1856));
+            }
+        }
+        @media (min-width: 1024px) {
+            .floor-plan-a-frame {
+                width: min(100%, calc(320px * 2022 / 1856));
+            }
         }
         #plan-view-A1 .floor-plan-img {
-            transform: scale(1.10);
+            height: 100%;
+            width: auto;
+            max-width: none;
+            object-fit: contain;
+            object-position: center;
+            transform: translate(0.20%, 0.51%) scale(1.0945);
             transform-origin: center center;
         }
         .floor-plan-box:hover #plan-view-A1 .floor-plan-img {
-            transform: scale(1.1275);
+            transform: translate(0.20%, 0.51%) scale(1.1219);
+        }
+        #plan-view-A2 .floor-plan-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            object-position: center;
         }
     </style>
 </head>
@@ -488,13 +515,15 @@
                     
                     <!-- A1-Type 평면도 -->
                     <div id="plan-view-A1" class="floor-plan-view w-full flex items-center justify-center">
-                        <div class="floor-plan-a1-frame overflow-hidden inline-flex items-center justify-center drop-shadow-md">
-                            <img src="images/A1-Type-Plan03.webp" alt="도안수목토 아파트 A1-Type 평면도 (84.99㎡)" class="floor-plan-img max-w-full max-h-[270px] sm:max-h-[300px] lg:max-h-[320px] w-auto h-auto object-contain mx-auto block">
+                        <div class="floor-plan-a-frame drop-shadow-md">
+                            <img src="images/A1-Type-Plan03.webp" alt="도안수목토 아파트 A1-Type 평면도 (84.99㎡)" class="floor-plan-img block">
                         </div>
                     </div>
                     <!-- A2-Type 평면도 -->
                     <div id="plan-view-A2" class="floor-plan-view hidden w-full flex items-center justify-center">
-                        <img src="images/A-Type-Plan03.png?v=20261122_0455" alt="도안수목토 아파트 A2-Type 평면도 (84.99㎡)" class="floor-plan-img max-w-full max-h-[270px] sm:max-h-[300px] lg:max-h-[320px] w-auto h-auto object-contain mx-auto block drop-shadow-md">
+                        <div class="floor-plan-a-frame drop-shadow-md">
+                            <img src="images/A-Type-Plan03.png?v=20261122_0455" alt="도안수목토 아파트 A2-Type 평면도 (84.99㎡)" class="floor-plan-img block">
+                        </div>
                     </div>
                     <!-- B-Type 평면도 -->
                     <div id="plan-view-B" class="floor-plan-view hidden w-full flex items-center justify-center">

@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v70 - A1-Type 평면 여백 축소 및 A2-Type 크기 통일)
-const CACHE_NAME = 'sumokto-chebol-v70';
+// 도안수목토 재벌부동산 PWA Service Worker (v71 - A1/A2-Type 전환 시 평면 프레임 및 위치 고정 정렬)
+const CACHE_NAME = 'sumokto-chebol-v71';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
