@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v74 - 메인페이지 하단 푸터 3줄 정보 블록 추가 상단 이동)
-const CACHE_NAME = 'sumokto-chebol-v74';
+// 도안수목토 재벌부동산 PWA Service Worker (v75 - 상담 신청 모달 '고객 성함' -> '고객 닉네임' 라벨 변경)
+const CACHE_NAME = 'sumokto-chebol-v75';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
