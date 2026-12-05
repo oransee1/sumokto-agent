@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v67 - 모바일 동기화 및 모바일 체크 버튼 숨김)
-const CACHE_NAME = 'sumokto-chebol-v67';
+// 도안수목토 재벌부동산 PWA Service Worker (v68 - 지도 중복 실거래 배지 3종 제거)
+const CACHE_NAME = 'sumokto-chebol-v68';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -9,9 +9,9 @@ const STATIC_ASSETS = [
   '/data/subscriptions.json',
   '/images/properties/PROP-1141704_1.jpg',
   '/images/sub_hanulche_thumb.jpg',
-  '/css/style.css?v=20261201_V17_MOBILE_FIX',
-  '/js/geo_badge_resolver.js?v=20261201_V17_MOBILE_FIX',
-  '/js/app.js?v=20261201_V17_MOBILE_FIX',
+  '/css/style.css?v=20261206_V18_DEDUP_BADGES',
+  '/js/geo_badge_resolver.js?v=20261206_V18_DEDUP_BADGES',
+  '/js/app.js?v=20261206_V18_DEDUP_BADGES',
   '/js/subscription_modal.js',
   '/logo01.png',
   '/manifest.json',

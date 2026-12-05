@@ -568,10 +568,25 @@ exports.handler = async (event) => {
     const taskResults = await Promise.all(fetchTasks.map((fn) => fn()));
     const allDeals = taskResults.flat();
 
+    // 동일 단지 구/신 명칭 통합 정규화 (도안동 엘드수목토->도안수목토, 현대아이파크->도안아이파크)
+    function normalizeApiAptName(aptNm, umdNm) {
+      const compact = (aptNm || '').replace(/\s+/g, '');
+      const dong = (umdNm || '').replace(/\s+/g, '');
+      if (dong === '도안동' || dong === '') {
+        if (compact === '엘드수목토' || compact === '엘드수목토아파트' || compact === '도안수목토아파트') {
+          return '도안수목토';
+        }
+        if (compact === '현대아이파크' || compact === '현대아이파크아파트' || compact === '도안현대아이파크' || compact === '도안아이파크아파트') {
+          return '도안아이파크';
+        }
+      }
+      return aptNm;
+    }
+
     // 단지명별 실거래가 그룹화 및 산출 기준 명확화 (호갱노노 동일 기준: 최근 거래가 및 기간 평균가)
     const grouped = {};
     for (const deal of allDeals) {
-      const key = deal.aptNm;
+      const key = normalizeApiAptName(deal.aptNm, deal.umdNm);
       if (!grouped[key]) {
         grouped[key] = {
           aptNm: key,

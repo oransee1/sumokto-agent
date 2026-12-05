@@ -128,7 +128,7 @@
     </script>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=20261201_V17_MOBILE_FIX">
+    <link rel="stylesheet" href="css/style.css?v=20261206_V18_DEDUP_BADGES">
     <style>
         /* 모니터 및 노트북 환경 가로 짤림 방지 및 유동형 자동 맞춤 */
         html, body {
@@ -1148,10 +1148,10 @@
     </div>
 
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261201_V17_MOBILE_FIX"></script>
+    <script src="js/geo_badge_resolver.js?v=20261206_V18_DEDUP_BADGES"></script>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261201_V17_MOBILE_FIX"></script>
+    <script src="js/app.js?v=20261206_V18_DEDUP_BADGES"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
@@ -1165,7 +1165,7 @@
             });
 
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261201_V17_MOBILE_FIX')
+                navigator.serviceWorker.register('/sw.js?v=20261206_V18_DEDUP_BADGES')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

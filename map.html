@@ -783,7 +783,7 @@
     <!-- 5. 당근부동산 지도 핵심 스크립트                        -->
     <!-- =================================================== -->
     <!-- Self-Resolving Geo Badge Module -->
-    <script src="js/geo_badge_resolver.js?v=20261201_V17_MOBILE_FIX"></script>
+    <script src="js/geo_badge_resolver.js?v=20261206_V18_DEDUP_BADGES"></script>
     <script>
         // 실제 등록 매물 데이터 (기본 4건 - 정확한 동별 건물 및 전국 주소 좌표 적용)
         const BACKUP_PROPERTIES = [
@@ -1780,19 +1780,21 @@
                 // 대전광역시 서구 도안북로 136 (도안수목토아파트 101~117동 단지 정중앙)
                 lat: 36.3193,
                 lng: 127.3455,
+                umdNm: '도안동',
                 searchKeyword: '대전 서구 도안수목토아파트',
-                apiKeywords: ['도안수목토', '수목토'],
+                apiKeywords: ['도안수목토', '엘드수목토', '수목토'],
                 listingKeywords: ['수목토'],
                 defaultPrice: '5.1억',
             },
             {
                 id: 'ipark',
                 displayName: '도안아이파크',
-                // 대전광역시 유성구 도안대로 444 (도안아이파크아파트 1501~1512동 단지 정중앙)
+                // 대전광역시 서구 도안동 1362 (도안아이파크아파트 1501~1512동 단지 정중앙)
                 lat: 36.3224,
                 lng: 127.3456,
-                searchKeyword: '대전 유성구 도안아이파크아파트',
-                apiKeywords: ['도안아이파크', '아이파크'],
+                umdNm: '도안동',
+                searchKeyword: '대전 도안아이파크아파트',
+                apiKeywords: ['도안아이파크', '현대아이파크'],
                 listingKeywords: ['아이파크'],
                 defaultPrice: '6.8억',
             },
@@ -1802,6 +1804,7 @@
                 // 대전 서구 도안동 2354 (도안아이파크 바로 동쪽 갑천3블록 트리풀시티레이크포레아파트 정중앙)
                 lat: 36.3235,
                 lng: 127.3512,
+                umdNm: '도안동',
                 searchKeyword: '대전 서구 트리풀시티레이크포레아파트',
                 apiKeywords: ['레이크포레', '트리풀시티레이크포레'],
                 listingKeywords: ['레이크포레', '트리풀시티 레이크포레'],
@@ -1813,14 +1816,16 @@
                 // 대전광역시 서구 도안동로 123 (도안신도시 17-1블록 계룡리슈빌 단지 정중앙)
                 lat: 36.3158,
                 lng: 127.3468,
+                umdNm: '도안동',
                 searchKeyword: '대전 도안리슈빌아파트',
-                apiKeywords: ['리슈빌'],
-                listingKeywords: ['리슈빌'],
+                apiKeywords: ['도안리슈빌'],
+                listingKeywords: ['도안리슈빌'],
                 defaultPrice: '5.3억',
             },
         ];
 
         let complexOverlays = [];
+        let initComplexBadgeJobId = 0;
 
         // 단지명 정규화 (공백, 행정구역, 아파트 접두/접미어 제거)
         function normalizeComplexName(str) {
@@ -1830,13 +1835,38 @@
                 .toLowerCase();
         }
 
-        // API 응답에서 단지 키워드로 실거래가 객체 찾기 (유연한 정규화 매칭)
-        function findTradeData(apiComplexes, keywords) {
+        // API 응답에서 단지 키워드로 실거래가 객체 찾기 (정확 일치 최우선 + 법정동 검증)
+        function findTradeData(apiComplexes, keywords, preferredUmd) {
             if (!apiComplexes) return null;
-            for (const [aptNm, info] of Object.entries(apiComplexes)) {
+            const entries = Object.entries(apiComplexes);
+            const compactKeywords = keywords.map(k => (k || '').replace(/\s+/g, '').toLowerCase());
+            const normKeywords = keywords.map(k => normalizeComplexName(k)).filter(Boolean);
+
+            // 1순위: 원문 공백제거 정확 일치 (실거래 API 우선)
+            for (const preferReal of [true, false]) {
+                for (const [aptNm, info] of entries) {
+                    if (preferReal && info.dataSource === 'FALLBACK_PRESET') continue;
+                    const compactApt = (aptNm || '').replace(/\s+/g, '').toLowerCase();
+                    if (compactKeywords.includes(compactApt)) {
+                        return info;
+                    }
+                }
+            }
+
+            // 2순위: 정규화 정확 일치 (법정동 일치 우선)
+            for (const [aptNm, info] of entries) {
+                if (preferredUmd && info.umdNm && info.umdNm !== preferredUmd) continue;
                 const normApt = normalizeComplexName(aptNm);
-                for (const kw of keywords) {
-                    const normKw = normalizeComplexName(kw);
+                if (normApt && normKeywords.includes(normApt)) {
+                    return info;
+                }
+            }
+
+            // 3순위: 동일 법정동 내 포함 매칭
+            for (const [aptNm, info] of entries) {
+                if (preferredUmd && info.umdNm && info.umdNm !== preferredUmd) continue;
+                const normApt = normalizeComplexName(aptNm);
+                for (const normKw of normKeywords) {
                     if (normApt && normKw && (normApt.includes(normKw) || normKw.includes(normApt))) {
                         return info;
                     }
@@ -1882,6 +1912,7 @@
         // 단지별 CustomOverlay 렌더링 (xAnchor: 0.5, yAnchor: 0.5 중앙 정렬 및 4단계 시세 폴백)
         async function initComplexBadges(mapInstance, allListings, onComplexClick) {
             if (!mapInstance) return;
+            const myJobId = ++initComplexBadgeJobId;
             let apiComplexes = {};
             try {
                 const res = await fetch(`/.netlify/functions/apt-trade?_t=${Date.now()}`);
@@ -1898,12 +1929,15 @@
                 console.warn('[AptTrade] 초기 실거래가 API 로드 실패 (폴백 시세 및 매물 건수 표시):', e);
             }
 
+            // 비동기 동시 호출 시 최신 호출만 렌더링하여 정적 배지 2중 생성 원천 차단
+            if (myJobId !== initComplexBadgeJobId) return;
+
             // 기존 오버레이 제거
             complexOverlays.forEach((ov) => ov.setMap(null));
             complexOverlays = [];
 
             DOAN_COMPLEXES.forEach((c) => {
-                const trade = findTradeData(apiComplexes, c.apiKeywords);
+                const trade = findTradeData(apiComplexes, c.apiKeywords, c.umdNm);
                 const listingCount = countOwnListings(allListings, c.listingKeywords);
                 
                 // 시세 다단계 판정 (실거래가 -> 자체 매물 평균가 -> 기준 시세 -> 시세 정보 없음)
@@ -1978,6 +2012,17 @@
                                         const ov = complexOverlays.find(o => o._complexId === c.id);
                                         if (ov) {
                                             ov.setPosition(new kakao.maps.LatLng(exactLat, exactLng));
+                                        }
+                                        // 스냅된 정적 배지 위치와 겹치는 동적 배지가 이미 그려져 있다면 즉시 정리
+                                        if (Array.isArray(dynamicComplexOverlays) && dynamicComplexOverlays.length > 0) {
+                                            dynamicComplexOverlays = dynamicComplexOverlays.filter(dynOv => {
+                                                const pos = dynOv.getPosition();
+                                                if (pos && isDuplicateOfStaticComplex(dynOv._complexName || '', pos.getLat(), pos.getLng(), '')) {
+                                                    dynOv.setMap(null);
+                                                    return false;
+                                                }
+                                                return true;
+                                            });
                                         }
                                         console.log(`[ComplexBadge] ${c.displayName} 카카오 공식 POI 스냅 완료:`, exactLat, exactLng, bestMatch.place_name);
                                     }
@@ -2112,24 +2157,40 @@
             '목동더샵리슈빌': { lat: 36.3375, lng: 127.4082 }
         };
 
-        // 단지 중심 좌표 로컬 영구 캐시 (v3 캐시 키 적용 및 구버전 오차 캐시 초기화)
-        const COMPLEX_COORD_CACHE_KEY = 'sumokto_complex_coords_v3';
+        // 단지 중심 좌표 로컬 영구 캐시 (v4 캐시 키 적용 및 구버전 오매칭 캐시 초기화)
+        const COMPLEX_COORD_CACHE_KEY = 'sumokto_complex_coords_v4';
         try {
             localStorage.removeItem('sumokto_complex_coords');
             localStorage.removeItem('sumokto_complex_coords_v2');
+            localStorage.removeItem('sumokto_complex_coords_v3');
         } catch (e) {}
 
-        function getCachedComplexCoordV3(key, aptNm) {
+        function getCachedComplexCoordV3(key, aptNm, umdNm) {
             try {
                 const cache = JSON.parse(localStorage.getItem(COMPLEX_COORD_CACHE_KEY) || '{}');
                 if (cache[key]) return cache[key];
             } catch (e) {}
 
             if (aptNm) {
+                // 관저동/탄방동/노은동 등 타 법정동 단지가 도안동 프리셋 좌표로 오매칭되는 현상 원천 차단
+                const compactApt = (aptNm || '').replace(/\s+/g, '').toLowerCase();
                 const norm = normalizeComplexName(aptNm);
+                const cleanUmd = (umdNm || '').replace(/\s+/g, '');
+
                 for (const [k, v] of Object.entries(BUILTIN_COMPLEX_COORDS)) {
+                    const compactK = k.replace(/\s+/g, '').toLowerCase();
                     const normK = normalizeComplexName(k);
-                    if (norm.includes(normK) || normK.includes(norm)) {
+
+                    // 1. 공백 제거 원문 정확 일치
+                    if (compactApt === compactK) {
+                        return v;
+                    }
+                    // 2. 정규화 정확 일치 (단, 타 법정동 아파트가 '도안*' 프리셋에 붙지 않도록 법정동 검증)
+                    if (norm && normK && norm === normK) {
+                        const isDoanPreset = k.startsWith('도안') || k.startsWith('트리풀시티') || k.startsWith('갑천');
+                        if (isDoanPreset && cleanUmd && !['도안동', '상대동', '원신흥동', '용계동', '복용동'].includes(cleanUmd)) {
+                            continue;
+                        }
                         return v;
                     }
                 }
@@ -2365,9 +2426,91 @@
             return R * c;
         }
 
-        // 반경 30m 이내 겹치는 배지 제거 및 대표 단지 1개 선별
-        function deduplicateNearBadges(candidates, minDistanceMeters = 30) {
+        // 동일 단지 중복 제거용 정규화 키 (단지 번호는 보존, 시공사/구명칭 변형 통합)
+        function getDedupComplexKey(name) {
+            return (name || '')
+                .replace(/\(.*?\)|\[.*?\]/g, '')
+                .replace(/\s+/g, '')
+                .replace(/대전|광역시|서구|유성구|중구|동구|대덕구|도안신도시|지구|아파트/g, '')
+                .replace(/엘드(?=수목토)/g, '')
+                .replace(/현대(?=아이파크)/g, '')
+                .replace(/계룡(?=리슈빌)/g, '')
+                .toLowerCase();
+        }
+
+        // 정적 도안 4대 단지(DOAN_COMPLEXES)와 중복되는 별칭/인접 후보 여부 판별
+        // (엘드수목토↔도안수목토, 현대아이파크↔도안아이파크, 도안리슈빌 2중 배지 원천 차단)
+        function isDuplicateOfStaticComplex(name, lat, lng, umdNm) {
+            const compact = (name || '')
+                .replace(/\(.*?\)|\[.*?\]/g, '')
+                .replace(/\s+/g, '')
+                .replace(/대전|광역시|서구|유성구|도안신도시/g, '')
+                .replace(/아파트$/, '')
+                .toLowerCase();
+            const clean = cleanComplexName(name);
+            const dong = (umdNm || '').replace(/\s+/g, '');
+
+            // 1. 엘드수목토 / 도안수목토 중복 차단
+            if (
+                compact === '엘드수목토' ||
+                compact === '도안수목토' ||
+                compact === '수목토' ||
+                clean === '엘드수목토' ||
+                clean === '수목토'
+            ) {
+                return true;
+            }
+
+            // 2. 현대아이파크 / 도안아이파크 중복 차단 (아이파크시티 1·2단지, 둔산자이아이파크 등은 유지)
+            if (
+                compact === '현대아이파크' ||
+                compact === '도안현대아이파크' ||
+                compact === '도안아이파크' ||
+                compact === '아이파크' ||
+                clean === '현대아이파크' ||
+                clean === '아이파크'
+            ) {
+                return true;
+            }
+
+            // 3. 도안리슈빌 / 트리풀시티 레이크포레 중복 차단
+            if (
+                compact === '도안리슈빌' ||
+                (compact === '계룡리슈빌' && (!dong || dong === '도안동')) ||
+                compact === '트리풀시티레이크포레' ||
+                compact === '레이크포레' ||
+                clean === '트리풀시티레이크포레' ||
+                clean === '레이크포레'
+            ) {
+                return true;
+            }
+
+            // 4. 정적 DOAN_COMPLEXES 배지와의 좌표 거리 기반 2중 겹침 차단
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                for (const c of DOAN_COMPLEXES) {
+                    const dist = getDistanceMeters(lat, lng, c.lat, c.lng);
+                    // 정적 배지 반경 100m 이내 모든 동적 배지 차단
+                    if (dist < 100) {
+                        return true;
+                    }
+                    // 동일 핵심 브랜드명이면서 300m 이내인 경우 2중 배지 차단
+                    if (dist < 300) {
+                        const staticBrand = cleanComplexName(c.displayName);
+                        if (staticBrand && (clean.includes(staticBrand) || compact.includes(staticBrand))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // 반경 및 동일 단지명 기준 중복 배지 제거 후 대표 단지 1개 선별
+        function deduplicateNearBadges(candidates, minDistanceMeters = 80) {
             const result = [];
+            const seenDedupKeys = new Set();
+
             // 자체 매물 있는 단지 > 직전 실거래가 직접 매칭 단지 > 거래건수 많은 단지 순 정렬
             const sorted = [...candidates].sort((a, b) => {
                 if ((b.listingCount || 0) !== (a.listingCount || 0)) {
@@ -2380,11 +2523,34 @@
             });
 
             for (const item of sorted) {
+                // 0. 정적 배지(DOAN_COMPLEXES)와 중복되는 후보 제거
+                const itemDong = extractDongFromAddress(item.address || '');
+                if (isDuplicateOfStaticComplex(item.fullName || item.name, item.lat, item.lng, itemDong)) {
+                    continue;
+                }
+
+                // 1. 동일 정규화 단지명 중복 제거 (관저리슈빌 등 동/단지 변형명 2중 표시 원천 차단)
+                const dedupKey = getDedupComplexKey(item.name);
+                if (dedupKey && seenDedupKeys.has(dedupKey)) {
+                    continue;
+                }
+
+                // 2. 근접 거리 중복 제거 (기본 80m, 동일 핵심어 포함 시 300m 이내 중복 차단)
                 const isTooClose = result.some(existing => {
                     const dist = getDistanceMeters(item.lat, item.lng, existing.lat, existing.lng);
-                    return dist < minDistanceMeters;
+                    if (dist < minDistanceMeters) return true;
+                    if (dist < 300) {
+                        const k1 = getDedupComplexKey(item.name);
+                        const k2 = getDedupComplexKey(existing.name);
+                        if (k1 && k2 && (k1.includes(k2) || k2.includes(k1))) {
+                            return true;
+                        }
+                    }
+                    return false;
                 });
+
                 if (!isTooClose) {
+                    if (dedupKey) seenDedupKeys.add(dedupKey);
                     result.push(item);
                 }
             }
@@ -2401,25 +2567,42 @@
                 .toLowerCase();
         }
 
-        // 실거래가 맵에서 POI 이름과 매칭되는 거래 레코드 탐색 (정확 일치 또는 포함 매칭)
-        function findTradeMatch(poiName, tradeMap) {
+        // 실거래가 맵에서 POI 이름과 매칭되는 거래 레코드 탐색 (정확 일치 최우선 + 법정동 교차 검증)
+        function findTradeMatch(poiName, tradeMap, poiDong) {
             const normPoi = cleanComplexName(poiName);
+            const dedupPoi = getDedupComplexKey(poiName);
+            const cleanPoiDong = (poiDong || '').replace(/\s+/g, '');
             if (!normPoi || normPoi.length < 2) return null;
 
-            // 1. 정확 일치 우선
-            for (const [key, info] of Object.entries(tradeMap)) {
-                const normTrade = cleanComplexName(info.aptNm || key);
-                if (normPoi === normTrade) {
-                    return info;
+            const entries = Object.entries(tradeMap);
+
+            // 1. 실제 국토부 API 우선 정확 일치 (법정동 일치 시 최우선)
+            for (const preferReal of [true, false]) {
+                for (const [key, info] of entries) {
+                    if (preferReal && info.dataSource === 'FALLBACK_PRESET') continue;
+                    const infoDong = (info.umdNm || '').replace(/\s+/g, '');
+                    if (cleanPoiDong && infoDong && cleanPoiDong !== infoDong) continue;
+
+                    const normTrade = cleanComplexName(info.aptNm || key);
+                    const dedupTrade = getDedupComplexKey(info.aptNm || key);
+                    if (normPoi === normTrade || (dedupPoi && dedupPoi === dedupTrade)) {
+                        return info;
+                    }
                 }
             }
 
-            // 2. 포함 매칭 (길이 2글자 이상)
-            for (const [key, info] of Object.entries(tradeMap)) {
-                const normTrade = cleanComplexName(info.aptNm || key);
-                if (normTrade && normTrade.length >= 2) {
-                    if (normPoi.includes(normTrade) || normTrade.includes(normPoi)) {
-                        return info;
+            // 2. 포함 매칭 (법정동이 명시된 경우 동일 법정동 내에서만 허용하여 관저리슈빌↔도안리슈빌 오매칭 차단)
+            for (const preferReal of [true, false]) {
+                for (const [key, info] of entries) {
+                    if (preferReal && info.dataSource === 'FALLBACK_PRESET') continue;
+                    const infoDong = (info.umdNm || '').replace(/\s+/g, '');
+                    if (cleanPoiDong && infoDong && cleanPoiDong !== infoDong) continue;
+
+                    const normTrade = cleanComplexName(info.aptNm || key);
+                    if (normTrade && normTrade.length >= 2) {
+                        if (normPoi.includes(normTrade) || normTrade.includes(normPoi)) {
+                            return info;
+                        }
                     }
                 }
             }
@@ -2593,10 +2776,17 @@
             // 시군구별 기본 대표 시세 (동 평균도 없을 때 최후 폴백)
             const defaultDistrictPrice = '4.8억';
 
-            // 도안 4대 단지 정규화 키 집합 (중복 배지 생성 방지)
+            // 도안 4대 단지 정규화 키 집합 (구/신 명칭 별칭 포함 중복 배지 생성 방지)
             const doanTradeKeys = new Set();
             DOAN_COMPLEXES.forEach(c => {
                 doanTradeKeys.add(cleanComplexName(c.displayName));
+                doanTradeKeys.add(getDedupComplexKey(c.displayName));
+                if (Array.isArray(c.apiKeywords)) {
+                    c.apiKeywords.forEach(kw => {
+                        doanTradeKeys.add(cleanComplexName(kw));
+                        doanTradeKeys.add(getDedupComplexKey(kw));
+                    });
+                }
             });
 
             // 검색창으로 이동한 단지가 현재 화면 bounds 안에 있다면 POI 목록에 최우선 보장 추가
@@ -2620,11 +2810,21 @@
 
             // 1단계: 카카오 POI 검색 결과 매칭 (지도상 정중앙 좌표 즉시 확보)
             for (const poi of detectedPois) {
+                const poiDong = extractDongFromAddress(poi.address);
                 const normPoi = cleanComplexName(poi.place_name);
-                if (doanTradeKeys.has(normPoi)) continue;
+                const dedupPoi = getDedupComplexKey(poi.place_name);
 
-                // 실거래가 매칭 검색
-                const trade = findTradeMatch(poi.place_name, mergedTradeMap);
+                // 정적 배지(도안수목토/엘드수목토, 도안아이파크/현대아이파크, 도안리슈빌 등) 2중 생성 차단
+                if (
+                    doanTradeKeys.has(normPoi) ||
+                    doanTradeKeys.has(dedupPoi) ||
+                    isDuplicateOfStaticComplex(poi.place_name, poi.lat, poi.lng, poiDong)
+                ) {
+                    continue;
+                }
+
+                // 실거래가 매칭 검색 (법정동 교차 검증 포함)
+                const trade = findTradeMatch(poi.place_name, mergedTradeMap, poiDong);
 
                 let displayAptName = poi.place_name
                     .replace(/\(.*?\)|\[.*?\]/g, '')
@@ -2634,11 +2834,21 @@
                     displayAptName = displayAptName.replace(/아파트$/, '');
                 }
 
+                if (isDuplicateOfStaticComplex(displayAptName, poi.lat, poi.lng, poiDong)) {
+                    continue;
+                }
+
                 const listingCount = countOwnListings(allProperties, [displayAptName, poi.place_name]);
                 let priceText = '';
                 let subInfo = '';
                 let isDirectTrade = false;
                 let tradeCount = 0;
+
+                // 2단계 API 보강에서 동일 단지(관저리슈빌 등)가 중복 추가되지 않도록 선제 등록
+                if (normPoi) matchedTradeKeys.add(normPoi);
+                if (dedupPoi) matchedTradeKeys.add(dedupPoi);
+                const dedupDisplay = getDedupComplexKey(displayAptName);
+                if (dedupDisplay) matchedTradeKeys.add(dedupDisplay);
 
                 if (trade && trade.latestPriceText && trade.latestPriceText !== '-') {
                     priceText = trade.latestPriceText;
@@ -2646,12 +2856,14 @@
                     isDirectTrade = true;
                     tradeCount = trade.dealCount3m || 1;
                     matchedTradeKeys.add(cleanComplexName(trade.aptNm));
+                    matchedTradeKeys.add(getDedupComplexKey(trade.aptNm));
                 } else if (trade && trade.avgPriceText && trade.avgPriceText !== '-') {
                     priceText = trade.avgPriceText;
                     subInfo = `평균 실거래 시세`;
                     isDirectTrade = true;
                     tradeCount = trade.dealCount3m || 1;
                     matchedTradeKeys.add(cleanComplexName(trade.aptNm));
+                    matchedTradeKeys.add(getDedupComplexKey(trade.aptNm));
                 } else {
                     // 자체 매물가 확인
                     const listingAvg = getComplexListingAvgPrice(allProperties, [displayAptName, poi.place_name]);
@@ -2660,7 +2872,6 @@
                         subInfo = `등록 매물 평균가`;
                     } else {
                         // 법정동 평균 시세 확인
-                        const poiDong = extractDongFromAddress(poi.address);
                         const dongAvg = umdAvgMap.get(poiDong) || umdAvgMap.get(poiDong.replace(/동$/, ''));
                         if (dongAvg) {
                             priceText = dongAvg;
@@ -2694,16 +2905,29 @@
                 const isInScreenUmd = umdSet.size === 0 || umdSet.has(umd) || umdSet.has(cleanUmd);
                 if (!isInScreenUmd) continue;
 
-                const tradeKey = cleanComplexName(info.aptNm || key);
-                if (doanTradeKeys.has(tradeKey) || matchedTradeKeys.has(tradeKey)) continue;
+                const aptTitle = info.aptNm || key;
+                const tradeKey = cleanComplexName(aptTitle);
+                const dedupTradeKey = getDedupComplexKey(aptTitle);
+                if (
+                    doanTradeKeys.has(tradeKey) ||
+                    doanTradeKeys.has(dedupTradeKey) ||
+                    matchedTradeKeys.has(tradeKey) ||
+                    matchedTradeKeys.has(dedupTradeKey) ||
+                    isDuplicateOfStaticComplex(aptTitle, null, null, umd)
+                ) {
+                    continue;
+                }
 
-                const cacheKey = `${info.lawdCd || ''}_${info.umdNm || ''}_${info.aptNm || key}`;
-                const coord = getCachedComplexCoordV3(cacheKey, info.aptNm || key);
+                const cacheKey = `${info.lawdCd || ''}_${info.umdNm || ''}_${aptTitle}`;
+                const coord = getCachedComplexCoordV3(cacheKey, aptTitle, umd);
 
                 if (coord && coord.lat && coord.lng) {
+                    if (isDuplicateOfStaticComplex(aptTitle, coord.lat, coord.lng, umd)) {
+                        continue;
+                    }
                     const latlng = new kakao.maps.LatLng(coord.lat, coord.lng);
                     if (bounds.contain(latlng)) {
-                        let displayAptName = (info.aptNm || key)
+                        let displayAptName = aptTitle
                             .replace(/\(.*?\)|\[.*?\]/g, '')
                             .replace(/대전\s*/g, '')
                             .trim();
@@ -2714,7 +2938,7 @@
                         const listingCount = countOwnListings(allProperties, [displayAptName]);
                         rawCandidates.push({
                             name: displayAptName,
-                            fullName: info.aptNm || key,
+                            fullName: aptTitle,
                             lat: coord.lat,
                             lng: coord.lng,
                             priceText: info.latestPriceText || info.avgPriceText || defaultDistrictPrice,
@@ -2726,12 +2950,13 @@
                             tradeKey: tradeKey
                         });
                         matchedTradeKeys.add(tradeKey);
+                        if (dedupTradeKey) matchedTradeKeys.add(dedupTradeKey);
                     }
                 }
             }
 
-            // 3단계: 반경 30m 이내 겹침 방지 (대표 단지 1개 선별)
-            const finalCandidates = deduplicateNearBadges(rawCandidates, 30);
+            // 3단계: 정적 배지 교차 검증 + 동일 단지명 + 반경 80m 이내 겹침 방지 (대표 단지 1개 선별)
+            const finalCandidates = deduplicateNearBadges(rawCandidates, 80);
 
             // 4단계: 줌 레벨에 따른 표시 제어 (level <= 6: 전수, level >= 7: 주요 단지 25개)
             let renderList = finalCandidates;
@@ -4767,7 +4992,7 @@
                     window.location.reload();
                 }
             });
-            navigator.serviceWorker.register('/sw.js?v=20261201_V17_MOBILE_FIX').then(function(reg) {
+            navigator.serviceWorker.register('/sw.js?v=20261206_V18_DEDUP_BADGES').then(function(reg) {
                 reg.update();
             }).catch(function(err) {});
             navigator.serviceWorker.getRegistrations().then(function(registrations) {
