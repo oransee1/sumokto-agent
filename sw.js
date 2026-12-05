@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v75 - 상담 신청 모달 '고객 성함' -> '고객 닉네임' 라벨 변경)
-const CACHE_NAME = 'sumokto-chebol-v75';
+// 도안수목토 재벌부동산 PWA Service Worker (v76 - 매물 수정 A1/A2 평면 매칭 및 단지별 평면 레지스트리 반영)
+const CACHE_NAME = 'sumokto-chebol-v76';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -11,7 +11,7 @@ const STATIC_ASSETS = [
   '/images/sub_hanulche_thumb.jpg',
   '/css/style.css?v=20261206_V18_DEDUP_BADGES',
   '/js/geo_badge_resolver.js?v=20261206_V18_DEDUP_BADGES',
-  '/js/app.js?v=20261206_V18_DEDUP_BADGES',
+  '/js/app.js?v=20261206_V19_FLOOR_TYPE_A1A2',
   '/js/subscription_modal.js',
   '/logo01.png',
   '/manifest.json',

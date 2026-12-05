@@ -920,7 +920,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-300 mb-1">평면타입</label>
-                        <input id="propFloorType" type="text" oninput="UI.updateAutoFloorPlanPreview()" placeholder="예: A-Type, B-Type" class="w-full bg-[#121212] border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-gold">
+                        <input id="propFloorType" type="text" oninput="UI.updateAutoFloorPlanPreview()" placeholder="예: A1-Type, A2-Type, B-Type" class="w-full bg-[#121212] border border-gray-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-gold">
                     </div>
                     <div>
                         <div class="flex justify-between items-center mb-1">
@@ -973,11 +973,11 @@
                         </div>
                         <div id="autoFloorPlanEmpty" class="text-center py-6 text-gray-400 text-xs flex flex-col items-center justify-center gap-1">
                             <span class="text-gray-400 font-medium">등록된 공식 평면도가 없는 단지입니다.</span>
-                            <span class="text-[11px] text-gray-400">(도안수목토 아파트 평면안내 공식 도면만 자동 매칭됩니다)</span>
+                            <span class="text-[11px] text-gray-400">(단지별 등록된 공식 평면안내 도면이 자동 매칭됩니다)</span>
                         </div>
                     </div>
                     <p class="text-[11px] text-gray-400 mt-2 text-center">
-                        <strong class="text-gold">도안수목토아파트</strong>는 평면타입(A, B, C)에 따라 공식 평면안내 도면이 자동 매칭되며, 평면도를 클릭하면 <span class="text-gold">평면안내 해당 타입</span>으로 바로 이동합니다.
+                        <strong class="text-gold">도안수목토아파트</strong>는 평면타입(A1, A2, B, C, D)에 따라 공식 평면안내 도면이 단지별로 자동 매칭되며, 평면도를 클릭하면 <span class="text-gold">평면안내 해당 타입</span>으로 바로 이동합니다.
                     </p>
 
                     <!-- 자동 전달용 숨김 인풋 -->
@@ -1151,7 +1151,7 @@
     <script src="js/geo_badge_resolver.js?v=20261206_V18_DEDUP_BADGES"></script>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=20261206_V18_DEDUP_BADGES"></script>
+    <script src="js/app.js?v=20261206_V19_FLOOR_TYPE_A1A2"></script>
 
     <!-- PWA Service Worker Registration Script -->
     <script>
@@ -1165,7 +1165,7 @@
             });
 
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=20261206_V18_DEDUP_BADGES')
+                navigator.serviceWorker.register('/sw.js?v=20261206_V19_FLOOR_TYPE_A1A2')
                     .then((reg) => {
                         console.log('[PWA] Service Worker registered with scope:', reg.scope);
                         reg.update();

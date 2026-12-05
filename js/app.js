@@ -656,10 +656,12 @@ const PropertyManager = {
         else if (p.title && p.title.includes('101동')) p.floorType = 'A-Type';
         else if (p.title && p.title.includes('108동')) p.floorType = 'C-Type';
       }
-      // 도안수목토 및 아이파크 공식 평면도 매칭
+      // 단지별 공식 평면도 매칭 (도안수목토 A1/A2/B/C/D 구분 및 타 단지 분리 관리)
       if (p.title && p.title.includes('수목토')) {
-        const raw = (p.floorType || '').toUpperCase();
-        if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
+        const raw = (p.floorType || '').toUpperCase().replace(/[\s\-_]+/g, '');
+        if (raw.includes('A1')) p.mapImageUrl = 'images/A1-Type-Plan03.webp';
+        else if (raw.includes('A2')) p.mapImageUrl = 'images/A-Type-Plan03.png';
+        else if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
         else if (raw.includes('B')) p.mapImageUrl = 'images/B-Type-Plan03.png';
         else if (raw.includes('C')) p.mapImageUrl = 'images/C-Type-Plan03.png';
         else p.mapImageUrl = 'images/A-Type-Plan03.png';
@@ -734,10 +736,12 @@ const PropertyManager = {
               else if (p.title && p.title.includes('101동')) p.floorType = 'A-Type';
               else if (p.title && p.title.includes('108동')) p.floorType = 'C-Type';
             }
-            // 도안수목토 및 아이파크 공식 평면도 매칭
+            // 단지별 공식 평면도 매칭 (도안수목토 A1/A2/B/C/D 구분 및 타 단지 분리 관리)
             if (p.title && p.title.includes('수목토')) {
-              const raw = (p.floorType || '').toUpperCase();
-              if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
+              const raw = (p.floorType || '').toUpperCase().replace(/[\s\-_]+/g, '');
+              if (raw.includes('A1')) p.mapImageUrl = 'images/A1-Type-Plan03.webp';
+              else if (raw.includes('A2')) p.mapImageUrl = 'images/A-Type-Plan03.png';
+              else if (raw.includes('D')) p.mapImageUrl = 'images/D-Type-Plan03.webp';
               else if (raw.includes('B')) p.mapImageUrl = 'images/B-Type-Plan03.png';
               else if (raw.includes('C')) p.mapImageUrl = 'images/C-Type-Plan03.png';
               else p.mapImageUrl = 'images/A-Type-Plan03.png';
@@ -1741,74 +1745,137 @@ const UI = {
     grid.innerHTML = html;
   },
 
-  // 아파트 단지명 및 평면타입(Type) 지능형 자동 인식 헬퍼
-  detectApartmentAndType(title = '', floorType = '') {
-    // 1. 아파트명 자동 인식 (띄어쓰기 무관하게 '수목토' 포함 여부 검증)
-    const cleanTitle = (title || '').replace(/\s+/g, '');
-    const isSuMokTo = cleanTitle.includes('수목토');
+  // 단지(Complex)별 공식 평면도 및 타입별 평면안내·세대 갤러리 구분 관리 레지스트리
+  // 추후 '도안아이파크아파트' 등 신규 단지 평면안내 추가 시 해당 단지 types 항목만 확장하면 단지 간 충돌 없이 독립 관리됨
+  COMPLEX_FLOOR_PLAN_REGISTRY: {
+    '도안수목토아파트': {
+      key: '도안수목토아파트',
+      displayName: '도안수목토',
+      aliases: ['도안수목토아파트', '도안수목토', '수목토아파트', '수목토', '엘드수목토'],
+      guidePage: 'floor.html',
+      defaultType: 'A1',
+      typeOrder: ['A1', 'A2', 'B', 'C', 'D'],
+      types: {
+        'A1': {
+          standardType: 'A1-Type',
+          label: 'A1-Type (84.99㎡)',
+          planImg: 'images/A1-Type-Plan03.webp'
+        },
+        'A2': {
+          standardType: 'A2-Type',
+          label: 'A2-Type (84.99㎡)',
+          planImg: 'images/A-Type-Plan03.png'
+        },
+        'B': {
+          standardType: 'B-Type',
+          label: 'B-Type (84.98㎡)',
+          planImg: 'images/B-Type-Plan03.png'
+        },
+        'C': {
+          standardType: 'C-Type',
+          label: 'C-Type (84.93㎡)',
+          planImg: 'images/C-Type-Plan03.png'
+        },
+        'D': {
+          standardType: 'D-Type',
+          label: 'D-Type (84.98㎡)',
+          planImg: 'images/D-Type-Plan03.webp'
+        }
+      }
+    },
+    '도안아이파크아파트': {
+      key: '도안아이파크아파트',
+      displayName: '도안아이파크',
+      aliases: ['도안아이파크아파트', '도안아이파크', '아이파크아파트', '아이파크', '현대아이파크'],
+      guidePage: 'floor_ipark.html',
+      defaultType: '',
+      typeOrder: [],
+      types: {}
+    }
+  },
 
-    // 2. 타입명 자동 인식 (floorType 입력값 및 title 매물명 양쪽 모두 정밀 분석)
+  // 매물명에서 소속 단지 설정(COMPLEX_FLOOR_PLAN_REGISTRY) 식별
+  resolveComplexFloorConfig(title = '') {
+    const cleanTitle = (title || '').replace(/\s+/g, '');
+    if (!cleanTitle) return null;
+    for (const config of Object.values(this.COMPLEX_FLOOR_PLAN_REGISTRY)) {
+      if (config.aliases.some(alias => cleanTitle.includes(alias))) {
+        return config;
+      }
+    }
+    return null;
+  },
+
+  // 아파트 단지명 및 평면타입(Type) 지능형 자동 인식 헬퍼 (단지별 독립 구분 관리)
+  detectApartmentAndType(title = '', floorType = '') {
+    // 1. 소속 단지 자동 인식 (레지스트리 기반: 도안수목토아파트 / 도안아이파크아파트 등 확장 가능)
+    const complexConfig = this.resolveComplexFloorConfig(title);
+    const complexKey = complexConfig ? complexConfig.key : '';
+    const isSuMokTo = complexKey === '도안수목토아파트';
+
+    // 2. 타입명 자동 인식 (floorType 입력값 우선, A1/A2/B/C/D 대소문자·공백·하이픈 무관 정규화)
     let detectedType = '';
     const fUpper = (floorType || '').trim().toUpperCase();
     const tCombined = `${floorType} ${title}`.toUpperCase();
 
-    // floorType 인풋 우선 검사 (A, B, C, D 대소문자/형식 무관)
     if (fUpper) {
-      if (fUpper.includes('C')) detectedType = 'C';
-      else if (fUpper.includes('B')) detectedType = 'B';
-      else if (fUpper.includes('D')) detectedType = 'D';
-      else if (fUpper.includes('A')) detectedType = 'A';
+      const fCore = fUpper.replace(/TYPE|타입|형|84|112/g, '').replace(/[\s\-_]+/g, '');
+      if (fCore.includes('A1')) detectedType = 'A1';
+      else if (fCore.includes('A2')) detectedType = 'A2';
+      else if (fCore.includes('C')) detectedType = 'C';
+      else if (fCore.includes('B')) detectedType = 'B';
+      else if (fCore.includes('D')) detectedType = 'D';
+      else if (fCore.includes('A')) detectedType = 'A2'; // 기존 'A-Type' 하위 호환
     }
 
     // floorType에 기재되지 않은 경우, 매물명(title)에서 타입 자동 추출
     if (!detectedType && title) {
-      if (/(?:84[\s\-_]*C|[C][\s\-_]*(?:타입|형|TYPE)|\b[C]\b)/i.test(tCombined)) {
+      if (/(?:84[\s\-_]*A1|A1[\s\-_]*(?:타입|형|TYPE)|\bA1\b)/i.test(tCombined)) {
+        detectedType = 'A1';
+      } else if (/(?:84[\s\-_]*A2|A2[\s\-_]*(?:타입|형|TYPE)|\bA2\b)/i.test(tCombined)) {
+        detectedType = 'A2';
+      } else if (/(?:84[\s\-_]*C|[C][\s\-_]*(?:타입|형|TYPE)|\b[C]\b)/i.test(tCombined)) {
         detectedType = 'C';
       } else if (/(?:84[\s\-_]*B|[B][\s\-_]*(?:타입|형|TYPE)|\b[B]\b)/i.test(tCombined)) {
         detectedType = 'B';
       } else if (/(?:84[\s\-_]*D|[D][\s\-_]*(?:타입|형|TYPE)|\b[D]\b)/i.test(tCombined)) {
         detectedType = 'D';
       } else if (/(?:84[\s\-_]*A|[A][\s\-_]*(?:타입|형|TYPE)|\b[A]\b)/i.test(tCombined)) {
-        detectedType = 'A';
+        detectedType = 'A2';
       }
     }
 
+    const typeConfig = (complexConfig && detectedType && complexConfig.types[detectedType])
+      ? complexConfig.types[detectedType]
+      : null;
+
     return {
       isSuMokTo,
-      detectedType, // 'A', 'B', 'C', 'D'
-      standardType: detectedType ? `${detectedType}-Type` : ''
+      complexKey,
+      complexConfig,
+      typeConfig,
+      detectedType, // 'A1', 'A2', 'B', 'C', 'D'
+      standardType: typeConfig ? typeConfig.standardType : (detectedType ? `${detectedType}-Type` : '')
     };
   },
 
-  // 평면타입에 맞는 공식 평면도 이미지 경로 반환 (도안수목토 아파트 전용)
+  // 단지별 평면타입에 맞는 공식 평면도 이미지 경로 반환
   getFloorPlanImage(floorType = '', title = '') {
-    const { isSuMokTo, detectedType } = this.detectApartmentAndType(title, floorType);
-    if (!isSuMokTo || !detectedType) {
-      return '';
-    }
-
-    if (detectedType === 'A') {
-      return 'images/A-Type-Plan03.png';
-    }
-    if (detectedType === 'B' || detectedType === 'D') {
-      return 'images/B-Type-Plan03.png';
-    }
-    if (detectedType === 'C') {
-      return 'images/C-Type-Plan03.png';
-    }
-    return '';
+    const { typeConfig } = this.detectApartmentAndType(title, floorType);
+    return typeConfig && typeConfig.planImg ? typeConfig.planImg : '';
   },
 
-  // 평면안내 이동 대상 URL 반환 (수목토 아파트인 경우 해당 타입 탭 직행, 아이파크는 floor_ipark.html)
+  // 평면안내 이동 대상 URL 반환 (단지별 가이드 페이지 및 해당 타입 탭 직행)
   getFloorGuideUrl(title = '', floorType = '') {
-    const { isSuMokTo, detectedType } = this.detectApartmentAndType(title, floorType);
-    if (isSuMokTo) {
-      const t = detectedType || 'A';
-      return `floor.html?type=${t}`;
-    }
-    const clean = (title || '').replace(/\s+/g, '');
-    if (clean.includes('아이파크')) {
-      return 'floor_ipark.html';
+    const { complexConfig, typeConfig, detectedType } = this.detectApartmentAndType(title, floorType);
+    if (complexConfig && complexConfig.guidePage) {
+      if (typeConfig && detectedType) {
+        return `${complexConfig.guidePage}?type=${detectedType}`;
+      }
+      if (complexConfig.defaultType) {
+        return `${complexConfig.guidePage}?type=${complexConfig.defaultType}`;
+      }
+      return complexConfig.guidePage;
     }
     return 'floor.html';
   },
@@ -1823,31 +1890,18 @@ const UI = {
   goToFloorGuideFromForm() {
     const title = document.getElementById('propTitle') ? document.getElementById('propTitle').value : '';
     const floorType = document.getElementById('propFloorType') ? document.getElementById('propFloorType').value : '';
-    const { isSuMokTo, detectedType } = this.detectApartmentAndType(title, floorType);
-
-    if (isSuMokTo) {
-      const t = detectedType || 'A';
-      window.open(`floor.html?type=${t}`, '_blank');
-      return;
-    }
-
-    const clean = (title || '').replace(/\s+/g, '');
-    if (clean.includes('아이파크')) {
-      window.open('floor_ipark.html', '_blank');
-      return;
-    }
-
-    window.open('floor.html', '_blank');
+    const url = this.getFloorGuideUrl(title, floorType);
+    window.open(url, '_blank');
   },
 
-  // 평면타입 입력 시 평면도 자동 매칭 및 미리보기 업데이트 (없으면 흰색 배경만 표시)
+  // 평면타입 입력 시 단지별 평면도 자동 매칭 및 미리보기 업데이트 (없으면 흰색 배경만 표시)
   updateAutoFloorPlanPreview() {
     const floorTypeInput = document.getElementById('propFloorType');
     let floorType = floorTypeInput ? floorTypeInput.value.trim() : '';
     const titleInput = document.getElementById('propTitle');
     const title = titleInput ? titleInput.value.trim() : '';
-    
-    const { isSuMokTo, detectedType, standardType } = this.detectApartmentAndType(title, floorType);
+
+    const { complexConfig, typeConfig, detectedType, standardType } = this.detectApartmentAndType(title, floorType);
 
     // 만약 평면타입 칸이 비어있고 매물명에 타입이 적혀있다면 평면타입 칸에 자동으로 채워줌
     if (!floorType && detectedType && floorTypeInput) {
@@ -1856,7 +1910,7 @@ const UI = {
     }
 
     const planImg = this.getFloorPlanImage(floorType, title);
-    
+
     const previewImg = document.getElementById('autoFloorPlanPreview');
     const emptyBox = document.getElementById('autoFloorPlanEmpty');
     const hiddenInput = document.getElementById('propMapImageUrl');
@@ -1864,8 +1918,8 @@ const UI = {
     const linkBtn = document.getElementById('autoFloorPlanLinkBtn');
     const hoverGuide = document.getElementById('autoFloorPlanHoverGuide');
     const autoBox = document.getElementById('autoFloorPlanBox');
-    
-    if (planImg) {
+
+    if (planImg && complexConfig && typeConfig) {
       if (previewImg) {
         previewImg.src = planImg;
         previewImg.classList.remove('hidden');
@@ -1886,12 +1940,8 @@ const UI = {
       }
       if (hiddenInput) hiddenInput.value = planImg;
       if (badge) {
-        let label = 'A-Type (84.99㎡)';
-        if (detectedType === 'B') label = 'B-Type (84.98㎡)';
-        else if (detectedType === 'C') label = 'C-Type (84.93㎡)';
-        else if (detectedType === 'D') label = 'D-Type (84.98㎡ B호환)';
         badge.className = 'text-[11px] text-emerald-400 bg-emerald-950/80 border border-emerald-700 px-2.5 py-0.5 rounded-full font-bold';
-        badge.textContent = `✓ 도안수목토 ${label} 자동 인식 매칭됨`;
+        badge.textContent = `✓ ${complexConfig.displayName} ${typeConfig.label} 자동 인식 매칭됨`;
       }
     } else {
       // 평면도가 없는 경우: 이미지 숨김, 흰색 배경만 노출
@@ -1916,10 +1966,11 @@ const UI = {
       if (hiddenInput) hiddenInput.value = '';
       if (badge) {
         badge.className = 'text-[11px] text-gray-400 bg-zinc-800 border border-gray-700 px-2.5 py-0.5 rounded-full font-bold';
-        if (title && !isSuMokTo) {
+        const hasRegisteredTypes = complexConfig && Array.isArray(complexConfig.typeOrder) && complexConfig.typeOrder.length > 0;
+        if (title && !hasRegisteredTypes) {
           badge.textContent = '해당 단지 평면도 없음 (흰색 배경)';
-        } else if (!detectedType) {
-          badge.textContent = '평면타입(A,B,C) 입력 시 자동 매칭';
+        } else if (hasRegisteredTypes && !typeConfig) {
+          badge.textContent = `평면타입(${complexConfig.typeOrder.join(', ')}) 입력 시 자동 매칭`;
         } else {
           badge.textContent = '등록된 평면도 없음 (흰색 배경)';
         }
