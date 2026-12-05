@@ -215,6 +215,18 @@
         .floor-plan-box:hover .floor-plan-img {
             transform: scale(1.025);
         }
+
+        /* A1-Type 평면 이미지 외곽 여백 축소 및 A2-Type 기준 체감 크기 통일 */
+        #plan-view-A1 .floor-plan-a1-frame {
+            overflow: hidden;
+        }
+        #plan-view-A1 .floor-plan-img {
+            transform: scale(1.10);
+            transform-origin: center center;
+        }
+        .floor-plan-box:hover #plan-view-A1 .floor-plan-img {
+            transform: scale(1.1275);
+        }
     </style>
 </head>
 <body class="bg-dark-bg text-white antialiased overflow-x-hidden selection:bg-gold selection:text-black">
@@ -476,7 +488,9 @@
                     
                     <!-- A1-Type 평면도 -->
                     <div id="plan-view-A1" class="floor-plan-view w-full flex items-center justify-center">
-                        <img src="images/A1-Type-Plan03.webp" alt="도안수목토 아파트 A1-Type 평면도 (84.99㎡)" class="floor-plan-img max-w-full max-h-[270px] sm:max-h-[300px] lg:max-h-[320px] w-auto h-auto object-contain mx-auto block drop-shadow-md">
+                        <div class="floor-plan-a1-frame overflow-hidden inline-flex items-center justify-center drop-shadow-md">
+                            <img src="images/A1-Type-Plan03.webp" alt="도안수목토 아파트 A1-Type 평면도 (84.99㎡)" class="floor-plan-img max-w-full max-h-[270px] sm:max-h-[300px] lg:max-h-[320px] w-auto h-auto object-contain mx-auto block">
+                        </div>
                     </div>
                     <!-- A2-Type 평면도 -->
                     <div id="plan-view-A2" class="floor-plan-view hidden w-full flex items-center justify-center">
