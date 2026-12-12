@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v81 - 아파트 가격시세 배지·매물 위치 0초 즉시 표시 및 무깜빡임 상시 유지)
-const CACHE_NAME = 'sumokto-chebol-v81';
+// 도안수목토 재벌부동산 PWA Service Worker (v82 - 아파트 단지 검색 시 좌측 매물 상시 유지 및 다단계 지도 이동)
+const CACHE_NAME = 'sumokto-chebol-v82';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

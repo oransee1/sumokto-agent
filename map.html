@@ -3131,22 +3131,13 @@
             if (searchInputEl && searchInputEl.value && !window.__userTypedMapSearch) {
                 searchInputEl.value = '';
             }
-            const query = (searchInputEl ? searchInputEl.value : '').trim().toLowerCase();
             const price = document.getElementById('priceFilter').value;
             const area = document.getElementById('areaFilter').value;
             const type = document.getElementById('typeFilter').value;
 
+            // [사용자 요구 반영]: 상단 '아파트 단지 검색'은 지도 위치 이동 전용으로 동작하며,
+            // 검색어 입력/검색 시에도 좌측 등록 매물 목록은 사라지지 않고 그대로 유지 (거래유형/가격/면적/유형 필터만 적용)
             filteredProperties = allProperties.filter(p => {
-                // 검색어 필터
-                if (query) {
-                    const title = (p.title || '').toLowerCase();
-                    const loc = (p.location || '').toLowerCase();
-                    const tags = (p.tags || '').toLowerCase();
-                    if (!title.includes(query) && !loc.includes(query) && !tags.includes(query)) {
-                        return false;
-                    }
-                }
-
                 // 거래유형 필터
                 if (currentDealType !== 'ALL' && p.dealType !== currentDealType) {
                     return false;
@@ -4918,76 +4909,144 @@
         // 단지 검색 위치 상태 보관
         let lastSearchedPlace = null;
 
-        // 상단 검색창 검색 실행 함수 (Enter 키 또는 돋보기 버튼)
+        // 상단 검색창 검색 실행 함수 (Enter 키 또는 돋보기 버튼 - 좌측 매물 목록은 그대로 유지하고 검색 아파트로 지도 이동)
         function handleMapSearchSubmit() {
             const searchInput = document.getElementById('mapSearchInput');
             if (!searchInput) return;
             const query = (searchInput.value || '').trim();
             if (!query) return;
 
-            // 1. 좌측 매물 목록 필터링 즉시 적용
-            applyFilters();
+            // 분양 정보 보기 모드일 때만 기존 분양 목록 필터링 유지
+            if (currentViewMode === 'SUBSCRIPTION') {
+                renderSubscriptionMode();
+            }
 
             if (!window.kakao || !kakao.maps || !map) return;
 
-            // 2. 카카오 장소 검색으로 아파트/장소 위치 탐색
+            // 다단계 검색 후보 생성 (예: "태평예가아파트" -> "태평예가아파트", "대전 태평예가아파트", "태평예가", "대전 태평예가", "태평 예가", "대전 태평 예가")
+            const baseNoApt = query.replace(/아파트$/i, '').trim();
+            const spacedQuery = query.replace(/^([가-힣]{2})([가-힣]{2,})/, '$1 $2');
+            const spacedNoApt = baseNoApt.replace(/^([가-힣]{2})([가-힣]{2,})/, '$1 $2');
+            const hasRegion = /^(대전|서울|부산|대구|인천|광주|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)/.test(query);
+
+            const candidateQueries = [];
+            const pushUnique = (q) => {
+                const s = (q || '').replace(/\s+/g, ' ').trim();
+                if (s && !candidateQueries.includes(s)) candidateQueries.push(s);
+            };
+            pushUnique(query);
+            if (!hasRegion) pushUnique(`대전 ${query}`);
+            if (baseNoApt && baseNoApt !== query) {
+                pushUnique(baseNoApt);
+                if (!hasRegion) pushUnique(`대전 ${baseNoApt}`);
+            }
+            if (spacedQuery !== query) {
+                pushUnique(spacedQuery);
+                if (!hasRegion) pushUnique(`대전 ${spacedQuery}`);
+            }
+            if (spacedNoApt !== baseNoApt) {
+                pushUnique(spacedNoApt);
+                if (!hasRegion) pushUnique(`대전 ${spacedNoApt}`);
+            }
+
+            // 카카오 Places 다단계 순차 검색 (아파트/주거시설 최우선 선택)
             if (kakao.maps.services && kakao.maps.services.Places) {
                 const places = new kakao.maps.services.Places();
-                places.keywordSearch(query, function(result, status) {
-                    if (status === kakao.maps.services.Status.OK && Array.isArray(result) && result.length > 0) {
-                        // 부대시설·동 제외 우선, 없으면 첫 번째 결과
-                        const filtered = result.filter(item => {
-                            const name = item.place_name || '';
-                            const isFacility = /관리사무소|입주자대표|충전소|atm|정문|후문|상가|어린이집|경로당|주차장|노인정/i.test(name);
-                            const isDong = /\s*\d+동(?:\s|$|\b)/.test(name) || /^\d+동$/.test(name.trim());
-                            return !isFacility && !isDong;
-                        });
-                        const best = (filtered.length > 0) ? filtered[0] : result[0];
-                        navigateMapToSearchedPlace(query, best);
-                    } else {
-                        // Places 검색 실패 시 주소 검색(Geocoder) 2차 폴백
-                        fallbackAddressSearch(query);
-                    }
-                });
-            } else {
-                fallbackAddressSearch(query);
-            }
-        }
+                let idx = 0;
 
-        // 주소 검색 2차 폴백
-        function fallbackAddressSearch(query) {
-            if (geocoder && typeof geocoder.addressSearch === 'function') {
-                geocoder.addressSearch(query, function(addrResult, addrStatus) {
-                    if (addrStatus === kakao.maps.services.Status.OK && Array.isArray(addrResult) && addrResult.length > 0) {
-                        const best = addrResult[0];
-                        navigateMapToSearchedPlace(query, {
-                            place_name: query,
-                            y: best.y,
-                            x: best.x,
-                            address_name: best.address_name || query
-                        });
-                    } else {
-                        // 장소/주소 모두 없는데 등록 매물이 있는 경우 첫 번째 매물로 이동
-                        if (filteredProperties && filteredProperties.length > 0 && typeof focusProperty === 'function') {
-                            focusProperty(filteredProperties[0].id, false);
+                const pickBestPlace = (result) => {
+                    if (!Array.isArray(result) || result.length === 0) return null;
+                    const nonFacility = result.filter(item => {
+                        const name = item.place_name || '';
+                        const isFacility = /관리사무소|입주자대표|충전소|atm|정문|후문|상가|어린이집|경로당|주차장|노인정/i.test(name);
+                        const isDong = /\s*\d+동(?:\s|$|\b)/.test(name) || /^\d+동$/.test(name.trim());
+                        return !isFacility && !isDong;
+                    });
+                    const aptOnly = nonFacility.filter(item => {
+                        const cat = item.category_name || '';
+                        const name = item.place_name || '';
+                        return cat.includes('아파트') || cat.includes('주거시설') || name.includes('아파트');
+                    });
+                    if (aptOnly.length > 0) return aptOnly[0];
+                    if (nonFacility.length > 0) return nonFacility[0];
+                    return result[0];
+                };
+
+                const tryNextPlace = () => {
+                    if (idx >= candidateQueries.length) {
+                        fallbackAddressSearch(query, candidateQueries);
+                        return;
+                    }
+                    const q = candidateQueries[idx++];
+                    places.keywordSearch(q, function(result, status) {
+                        if (status === kakao.maps.services.Status.OK && Array.isArray(result) && result.length > 0) {
+                            const best = pickBestPlace(result);
+                            if (best) {
+                                navigateMapToSearchedPlace(query, best);
+                                return;
+                            }
                         }
-                    }
-                });
+                        tryNextPlace();
+                    });
+                };
+
+                tryNextPlace();
             } else {
-                if (filteredProperties && filteredProperties.length > 0 && typeof focusProperty === 'function') {
-                    focusProperty(filteredProperties[0].id, false);
-                }
+                fallbackAddressSearch(query, candidateQueries);
             }
         }
 
-        // 검색된 장소로 지도 이동 및 주변 시세 배지 즉시 갱신
+        // 주소 검색 2차 폴백 (좌측 매물 목록 유지)
+        function fallbackAddressSearch(query, candidateQueries = []) {
+            const addrCandidates = candidateQueries.length > 0 ? candidateQueries.slice(0, 3) : [query, `대전 ${query}`];
+            if (geocoder && typeof geocoder.addressSearch === 'function') {
+                let idx = 0;
+                const tryNextAddr = () => {
+                    if (idx >= addrCandidates.length) {
+                        // 등록된 매물 중 검색어와 일치하는 매물이 있다면 해당 위치로 지도 이동
+                        const qLower = query.toLowerCase();
+                        const matchedProp = (Array.isArray(allProperties) ? allProperties : []).find(p =>
+                            (p.title || '').toLowerCase().includes(qLower) || (p.location || '').toLowerCase().includes(qLower)
+                        );
+                        if (matchedProp && matchedProp.lat && matchedProp.lng) {
+                            navigateMapToSearchedPlace(query, {
+                                place_name: matchedProp.title,
+                                y: matchedProp.lat,
+                                x: matchedProp.lng,
+                                address_name: matchedProp.location || ''
+                            });
+                        } else if (typeof showToast === 'function') {
+                            showToast(`"${query}" 위치를 찾지 못했습니다. 단지명이나 동 이름을 함께 입력해 보세요.`, 'info');
+                        }
+                        return;
+                    }
+                    const q = addrCandidates[idx++];
+                    geocoder.addressSearch(q, function(addrResult, addrStatus) {
+                        if (addrStatus === kakao.maps.services.Status.OK && Array.isArray(addrResult) && addrResult.length > 0) {
+                            const best = addrResult[0];
+                            navigateMapToSearchedPlace(query, {
+                                place_name: query,
+                                y: best.y,
+                                x: best.x,
+                                address_name: best.address_name || query
+                            });
+                            return;
+                        }
+                        tryNextAddr();
+                    });
+                };
+                tryNextAddr();
+            }
+        }
+
+        // 검색된 장소로 지도 이동 및 주변 시세 배지 즉시 갱신 (좌측 매물 목록은 그대로 유지)
         function navigateMapToSearchedPlace(query, place) {
             const lat = parseFloat(place.y);
             const lng = parseFloat(place.x);
             if (isNaN(lat) || isNaN(lng)) return;
 
             const targetLatLng = new kakao.maps.LatLng(lat, lng);
-            console.log(`[SearchApt] 검색어: "${query}" -> 이동 좌표: (${lat}, ${lng})`);
+            console.log(`[SearchApt] 검색어: "${query}" -> 이동 좌표: (${lat}, ${lng}) / ${place.place_name || ''}`);
 
             lastSearchedPlace = {
                 place_name: place.place_name || query,
@@ -5014,12 +5073,20 @@
                 map.setCenter(targetLatLng);
             }
 
-            // 이동 즉시 주변 시세 배지 갱신 (기존 debounce 대기 없이 즉시 실행)
+            // 도착 위치 깜빡임 포인트 표시 및 안내
+            if (typeof showBlinkingPoint === 'function') {
+                showBlinkingPoint(lat, lng);
+            }
+            if (typeof showToast === 'function') {
+                showToast(`📍 ${place.place_name || query}(으)로 지도를 이동했습니다.`, 'success');
+            }
+
+            // 이동 즉시 주변 시세 배지 갱신 (좌측 매물 목록은 건드리지 않고 그대로 유지)
             setTimeout(function() {
                 if (typeof autoDetectAndRenderApartmentBadges === 'function') {
                     autoDetectAndRenderApartmentBadges();
                 }
-            }, 100);
+            }, 150);
         }
 
         function initFilterEvents() {
@@ -5028,10 +5095,11 @@
                 // 초기 로드 시 브라우저 자동완성으로 주입된 값(admin 등) 즉시 정화
                 window.__userTypedMapSearch = false;
                 searchInput.value = '';
-                const debouncedApply = debounce(applyFilters, 250);
+                const debouncedSubRender = debounce(function() {
+                    if (currentViewMode === 'SUBSCRIPTION') renderSubscriptionMode();
+                }, 250);
                 searchInput.addEventListener('input', function(e) {
                     if (document.activeElement !== searchInput) {
-                        // 포커스 없이 브라우저 자동완성이 주입한 값 차단
                         if (!window.__userTypedMapSearch) {
                             searchInput.value = '';
                             return;
@@ -5039,14 +5107,23 @@
                     } else {
                         window.__userTypedMapSearch = searchInput.value.trim().length > 0;
                     }
-                    debouncedApply();
+                    // 매물 보기 모드에서는 타이핑 시 좌측 매물 목록을 지우지 않고 그대로 유지
+                    if (currentViewMode === 'SUBSCRIPTION') {
+                        debouncedSubRender();
+                    }
                 });
+                let enterSearchTimer = null;
                 searchInput.addEventListener('keydown', function(e) {
                     if (e.key === 'Enter') {
-                        if (e.isComposing) return; // 한글 IME 조합 중 중복 실행 방지
                         e.preventDefault();
                         window.__userTypedMapSearch = searchInput.value.trim().length > 0;
-                        handleMapSearchSubmit();
+                        if (enterSearchTimer) clearTimeout(enterSearchTimer);
+                        if (e.isComposing || e.keyCode === 229) {
+                            // 한글 IME 조합 직후 Enter 시 30ms 뒤 조합 완료된 단어로 즉시 검색 이동
+                            enterSearchTimer = setTimeout(handleMapSearchSubmit, 30);
+                        } else {
+                            handleMapSearchSubmit();
+                        }
                     }
                 });
             }
