@@ -1257,9 +1257,18 @@
                 });
             }
 
-            // 지도 드래그/줌 변경 완료 시 (idle 이벤트) 실시간 동기화
+            // 지도 마우스 드래그 추적 (드래그 중/직후 단지 배지 오클릭으로 인한 좌측 목록 사라짐 방지)
+            kakao.maps.event.addListener(map, 'dragstart', function() {
+                window.__isMapDragging = true;
+            });
+            kakao.maps.event.addListener(map, 'dragend', function() {
+                window.__isMapDragging = false;
+                window.__lastMapDragEndAt = Date.now();
+            });
+
+            // 지도 드래그/줌 변경 완료 시 (idle 이벤트) 실시간 동기화 (좌측 매물 목록은 지우지 않고 상시 유지)
             kakao.maps.event.addListener(map, 'idle', function() {
-                updateVisibleProperties();
+                updateVisibleProperties({ skipListRerender: true });
                 adjustOverlayVisibilityByZoom();
                 if (typeof pruneOffscreenComplexBadges === 'function') {
                     pruneOffscreenComplexBadges();
@@ -1900,10 +1909,25 @@
             return `${eok}억`;
         }
 
-        // 단지 배지 클릭 시 해당 단지로 이동 및 검색창 필터링
+        // 단지 배지 클릭 시 해당 단지로 이동 (드래그 직후 오클릭 무시 & 자체 매물 없는 단지 클릭 시 좌측 매물 목록 유지)
         function handleComplexBadgeClick(complexName) {
+            // 지도 마우스 드래그 직후 발생한 클릭 오발화 차단
+            if (window.__isMapDragging || (window.__lastMapDragEndAt && Date.now() - window.__lastMapDragEndAt < 350)) {
+                return;
+            }
             const searchInput = document.getElementById('mapSearchInput');
-            if (searchInput) {
+            if (!searchInput || !complexName) return;
+
+            // 해당 단지에 등록된 자체 매물이 1건 이상 있을 때만 검색 필터링 적용 (0건 단지 클릭으로 좌측 매물 사라짐 방지)
+            const q = String(complexName).trim().toLowerCase();
+            const matchedCount = (Array.isArray(allProperties) ? allProperties : []).filter(p => {
+                const title = (p.title || '').toLowerCase();
+                const loc = (p.location || '').toLowerCase();
+                const tags = (p.tags || '').toLowerCase();
+                return title.includes(q) || loc.includes(q) || tags.includes(q);
+            }).length;
+
+            if (matchedCount > 0) {
                 searchInput.value = complexName;
                 applyFilters();
             }
@@ -3172,8 +3196,8 @@
             adjustOverlayVisibilityByZoom();
         }
 
-        // 5. 현재 등록 매물 추출 및 좌측 리스트 최신순 동기화
-        function updateVisibleProperties() {
+        // 5. 현재 등록 매물 추출 및 좌측 리스트 최신순 동기화 (지도 이동 시에도 좌측 매물 상시 유지)
+        function updateVisibleProperties(options = {}) {
             if (!map) return;
             if (currentViewMode === 'SUBSCRIPTION') return; // 분양 정보 보기 모드일 때는 매물 목록 덮어쓰기 방지
             const bounds = map.getBounds();
@@ -3189,8 +3213,8 @@
             }
 
             // [사용자 요구 100% 반영]:
-            // 좌측 매물 등록 목록은 최신 등록 순서(filteredProperties)를 훼손하지 않고 그대로 유지하여
-            // 가장 최신에 등록된 신규 매물이 무조건 맨 위에 첫 번째로 위치하도록 보장!
+            // 지도를 이동/확대/축소하더라도 좌측 매물 등록 목록은 filteredProperties 전체를 그대로 유지하여
+            // 매물이 절대 사라지지 않도록 보장!
             visibleProperties = [...filteredProperties];
 
             // 매물 수 뱃지 및 사이드바 헤더 업데이트
@@ -3204,12 +3228,19 @@
             document.getElementById('sidebarCount').textContent = totalCount;
             document.getElementById('mobileHeaderCount').textContent = totalCount;
 
-            // 지도 위 플로팅 뱃지 (지도 화면 내 매물 수 표기)
+            // 지도 위 플로팅 뱃지 (지도 화면 내 매물 수 표기, 0건이면 전체 매물 수 유지)
             const mapCountTextEl = document.getElementById('mapCountText');
             if (mapCountTextEl) mapCountTextEl.textContent = inBoundsCount > 0 ? inBoundsCount : totalCount;
 
             const mobileFloatingCountEl = document.getElementById('mobileFloatingCount');
             if (mobileFloatingCountEl) mobileFloatingCountEl.textContent = totalCount;
+
+            // 지도 드래그/이동(idle) 시에는 이미 표시된 좌측 매물 카드 DOM을 불필요하게 지우고 다시 그리지 않고 그대로 유지
+            const sidebarContainer = document.getElementById('propertyCardList');
+            const hasRenderedCards = sidebarContainer && sidebarContainer.querySelectorAll('.property-card').length > 0;
+            if (options && options.skipListRerender && hasRenderedCards) {
+                return;
+            }
 
             // 사이드바 및 모바일 목록 렌더링
             renderPropertyList();
