@@ -563,25 +563,70 @@
             <!-- [우측 영역 (약 62%)]: 대형 세대 사진 갤러리 (다크 시네마틱 톤) -->
             <div class="bg-[#0E1015] p-4 sm:p-5 lg:p-6 flex flex-col justify-between relative min-h-0">
                 
-                <!-- A1-Type 우측 영역: 실사진 준비 중 플레이스홀더 (다크 쇼룸 감성) -->
-                <div id="photo-view-A1" class="floor-photo-view w-full h-full flex flex-col items-center justify-center text-center p-4 my-auto">
-                    <div class="max-w-md mx-auto py-6 sm:py-8 px-5 rounded-2xl bg-zinc-900/60 border border-zinc-800/80 shadow-2xl backdrop-blur-md">
-                        <div class="w-12 h-12 rounded-xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold mx-auto mb-3">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                <!-- A1-Type 사진 갤러리 (대형 16:9 메인 사진 + 글래스모피즘 컨트롤러 + 하단 12개 썸네일 스트립) -->
+                <div id="photo-view-A1" class="floor-photo-view w-full h-full flex flex-col justify-between gap-3">
+                    <!-- 상단 메인 사진 뷰어 -->
+                    <div id="a1TypeMainPhotoBox" class="relative w-full aspect-[16/9] rounded-xl sm:rounded-2xl overflow-hidden bg-black/60 shadow-2xl border border-zinc-800 flex items-center justify-center select-none touch-pan-y cursor-grab active:cursor-grabbing">
+                        <img id="a1TypeMainPhoto" 
+                             src="images/A1-Type/현관.webp" 
+                             alt="도안수목토 아파트 A1-Type 현관" 
+                             class="w-full h-full object-cover transition-opacity duration-200 pointer-events-none">
+                        
+                        <!-- 좌/우 화살표 버튼 (반투명 글래스모피즘) -->
+                        <button type="button" onclick="swipeA1TypePhoto(-1)" class="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/45 hover:bg-black/80 text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-xl opacity-80 hover:opacity-100 z-10 focus:outline-none cursor-pointer" aria-label="이전 사진">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                        </button>
+                        <button type="button" onclick="swipeA1TypePhoto(1)" class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/45 hover:bg-black/80 text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-xl opacity-80 hover:opacity-100 z-10 focus:outline-none cursor-pointer" aria-label="다음 사진">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+                        </button>
+
+                        <!-- 우측 하단 공간명 & 카운터 알약 뱃지 -->
+                        <div id="a1TypePhotoBadge" 
+                             class="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 bg-black/75 backdrop-blur-md text-white text-[11px] sm:text-xs px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full font-semibold border border-white/20 shadow-lg pointer-events-none flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-gold inline-block"></span>
+                            <span>A1-Type 현관 (1 / 12)</span>
                         </div>
-                        <h4 class="text-lg sm:text-xl font-black text-white mb-1.5">A1-Type 세대 실사진 촬영 준비 중</h4>
-                        <p class="text-xs text-zinc-400 leading-relaxed mb-4">
-                            현재 A1-Type(84.99㎡, 548세대) 실사진 촬영 및 고해상도 보정 작업이 진행 중입니다.<br class="hidden sm:inline">
-                            단지 내 실물 세대 방문 투어나 매물 상세 확인을 원하시면 언제든 상담을 신청해 주세요.
-                        </p>
-                        <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                            <a href="index.html#consulting" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-gold hover:bg-gold-dark text-black text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-1.5">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
-                                <span>방문 등록 및 매물 상담 신청</span>
-                            </a>
-                            <a href="tel:042-546-4900" class="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
-                                <span>전화 문의 (042-546-4900)</span>
-                            </a>
+                    </div>
+
+                    <!-- 하단 썸네일 스트립 (1.현관 -> 2.침실1 -> 3.거실 -> 4.화장실1 -> 5.주방 -> 6.발코니2 -> 7.침실2 -> 8.발코니1 -> 9.침실3 -> 10.드레스룸1 -> 11.드레스룸2 -> 12.화장실2) -->
+                    <div class="w-full">
+                        <div id="a1TypeThumbContainer" class="flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto px-1 sm:px-0 pb-1.5 pt-1 sub-custom-scrollbar scroll-smooth">
+                            <button type="button" onclick="changeA1TypePhoto(1)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border-2 border-red-500 ring-2 ring-red-500/50 shadow-lg focus:outline-none transition-all duration-150 cursor-pointer opacity-100 scale-105" data-idx="1" title="1. 현관">
+                                <img src="images/A1-Type/현관.webp" alt="A1-Type 1. 현관" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(2)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="2" title="2. 침실1">
+                                <img src="images/A1-Type/침실1.webp" alt="A1-Type 2. 침실1" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(3)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="3" title="3. 거실">
+                                <img src="images/A1-Type/거실.webp" alt="A1-Type 3. 거실" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(4)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="4" title="4. 화장실1">
+                                <img src="images/A1-Type/화장실1.webp" alt="A1-Type 4. 화장실1" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(5)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="5" title="5. 주방">
+                                <img src="images/A1-Type/주방.webp" alt="A1-Type 5. 주방" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(6)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="6" title="6. 발코니2">
+                                <img src="images/A1-Type/발코니2.webp" alt="A1-Type 6. 발코니2" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(7)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="7" title="7. 침실2">
+                                <img src="images/A1-Type/침실2.webp" alt="A1-Type 7. 침실2" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(8)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="8" title="8. 발코니1">
+                                <img src="images/A1-Type/발코니1.webp" alt="A1-Type 8. 발코니1" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(9)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="9" title="9. 침실3">
+                                <img src="images/A1-Type/침실3.webp" alt="A1-Type 9. 침실3" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(10)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="10" title="10. 드레스룸1">
+                                <img src="images/A1-Type/드레스룸1.webp" alt="A1-Type 10. 드레스룸1" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(11)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="11" title="11. 드레스룸2">
+                                <img src="images/A1-Type/드레스룸2.webp" alt="A1-Type 11. 드레스룸2" class="w-full h-full object-cover">
+                            </button>
+                            <button type="button" onclick="changeA1TypePhoto(12)" class="a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90" data-idx="12" title="12. 화장실2">
+                                <img src="images/A1-Type/화장실2.webp" alt="A1-Type 12. 화장실2" class="w-full h-full object-cover">
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -953,7 +998,11 @@
             });
 
             // 세대 사진 뷰 진입 시 1번 사진 및 스크롤 위치 초기화 (모바일에서 1번 빨간 테두리 사진 즉시 노출)
-            if (typeKey === 'B') {
+            if (typeKey === 'A1') {
+                changeA1TypePhoto(1);
+                const c = document.getElementById('a1TypeThumbContainer');
+                if (c) c.scrollLeft = 0;
+            } else if (typeKey === 'B') {
                 changeBTypePhoto(1);
                 const c = document.getElementById('bTypeThumbContainer');
                 if (c) c.scrollLeft = 0;
@@ -1023,6 +1072,87 @@
                 modal.classList.add('hidden');
                 document.body.style.overflow = '';
             }
+        }
+
+        // 4-0. A1-Type 사진 갤러리 제어 (12장 지정 순서)
+        const a1TypePhotos = [
+            { label: '현관', src: 'images/A1-Type/현관.webp' },
+            { label: '침실1', src: 'images/A1-Type/침실1.webp' },
+            { label: '거실', src: 'images/A1-Type/거실.webp' },
+            { label: '화장실1', src: 'images/A1-Type/화장실1.webp' },
+            { label: '주방', src: 'images/A1-Type/주방.webp' },
+            { label: '발코니2', src: 'images/A1-Type/발코니2.webp' },
+            { label: '침실2', src: 'images/A1-Type/침실2.webp' },
+            { label: '발코니1', src: 'images/A1-Type/발코니1.webp' },
+            { label: '침실3', src: 'images/A1-Type/침실3.webp' },
+            { label: '드레스룸1', src: 'images/A1-Type/드레스룸1.webp' },
+            { label: '드레스룸2', src: 'images/A1-Type/드레스룸2.webp' },
+            { label: '화장실2', src: 'images/A1-Type/화장실2.webp' }
+        ];
+        let currentA1TypeIdx = 1;
+        const totalA1TypePhotos = a1TypePhotos.length;
+
+        function changeA1TypePhoto(idx) {
+            if (idx < 1 || idx > totalA1TypePhotos) idx = 1;
+            currentA1TypeIdx = idx;
+            const photo = a1TypePhotos[idx - 1];
+            const mainImg = document.getElementById('a1TypeMainPhoto');
+            const badge = document.getElementById('a1TypePhotoBadge');
+            if (mainImg && photo) {
+                mainImg.src = photo.src;
+                mainImg.alt = '도안수목토 아파트 A1-Type ' + photo.label;
+            }
+            if (badge && photo) {
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-gold inline-block"></span><span>A1-Type ' + photo.label + ' (' + idx + ' / ' + totalA1TypePhotos + ')</span>';
+            }
+            const thumbs = document.querySelectorAll('.a1-type-thumb');
+            thumbs.forEach(function(btn) {
+                const btnIdx = parseInt(btn.getAttribute('data-idx'));
+                if (btnIdx === idx) {
+                    btn.className = 'a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border-2 border-red-500 ring-2 ring-red-500/50 shadow-lg focus:outline-none transition-all duration-150 cursor-pointer opacity-100 scale-105';
+                    if (idx === 1) {
+                        const c = document.getElementById('a1TypeThumbContainer');
+                        if (c) c.scrollLeft = 0;
+                    } else if (typeof btn.scrollIntoView === 'function') {
+                        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    }
+                } else {
+                    btn.className = 'a1-type-thumb shrink-0 w-14 sm:w-18 aspect-[16/9] rounded-lg overflow-hidden border border-zinc-700 hover:border-red-500/60 shadow-sm focus:outline-none transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90';
+                }
+            });
+        }
+
+        function swipeA1TypePhoto(dir) {
+            let target = currentA1TypeIdx + dir;
+            if (target > totalA1TypePhotos) target = 1;
+            if (target < 1) target = totalA1TypePhotos;
+            changeA1TypePhoto(target);
+        }
+
+        function initA1TypePhotoSwipe() {
+            const container = document.getElementById('a1TypeMainPhotoBox');
+            if (!container) return;
+            let startX = 0, startY = 0, isSwiping = false;
+
+            container.addEventListener('touchstart', function(e) {
+                if (e.touches.length === 1) {
+                    startX = e.touches[0].clientX;
+                    startY = e.touches[0].clientY;
+                    isSwiping = true;
+                }
+            }, { passive: true });
+
+            container.addEventListener('touchend', function(e) {
+                if (!isSwiping || e.changedTouches.length === 0) return;
+                isSwiping = false;
+                const diffX = e.changedTouches[0].clientX - startX;
+                const diffY = e.changedTouches[0].clientY - startY;
+
+                if (Math.abs(diffX) > 30 && Math.abs(diffX) > Math.abs(diffY)) {
+                    if (diffX < 0) swipeA1TypePhoto(1);
+                    else swipeA1TypePhoto(-1);
+                }
+            }, { passive: true });
         }
 
         // 4. B-Type 사진 갤러리 제어
@@ -1199,12 +1329,14 @@
         // 초기화 실행
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', function() {
+                initA1TypePhotoSwipe();
                 initBTypePhotoSwipe();
                 initCTypePhotoSwipe();
                 checkUrlFloorType();
                 initImageProtection();
             });
         } else {
+            initA1TypePhotoSwipe();
             initBTypePhotoSwipe();
             initCTypePhotoSwipe();
             checkUrlFloorType();

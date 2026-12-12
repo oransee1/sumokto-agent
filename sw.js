@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v76 - 매물 수정 A1/A2 평면 매칭 및 단지별 평면 레지스트리 반영)
-const CACHE_NAME = 'sumokto-chebol-v76';
+// 도안수목토 재벌부동산 PWA Service Worker (v77 - A1-Type 세대 갤러리 12장 실사진 반영)
+const CACHE_NAME = 'sumokto-chebol-v77';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
