@@ -1,5 +1,5 @@
-// 도안수목토 재벌부동산 PWA Service Worker (v79 - 지도 이동 시 좌측 매물 목록 상시 유지 보완)
-const CACHE_NAME = 'sumokto-chebol-v79';
+// 도안수목토 재벌부동산 PWA Service Worker (v80 - 지도 검색창 크롬 자동완성 admin 유입 원천 차단)
+const CACHE_NAME = 'sumokto-chebol-v80';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
